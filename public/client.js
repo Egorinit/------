@@ -1,8 +1,10 @@
-const smaInput = document.getElementById('sma-input');
+﻿const smaInput = document.getElementById('sma-input');
+const hvInput = document.getElementById('hv-input');
 const windowInput = document.getElementById('window-input');
 const measureToggleBtn = document.getElementById('measure-toggle');
 const statusEl = document.getElementById('status');
 const priceChartEl = document.getElementById('price-chart');
+const hvChartEl = document.getElementById('hv-chart');
 const indicatorChartEl = document.getElementById('indicator-chart');
 
 const baseChartOptions = {
@@ -71,6 +73,24 @@ const indicatorChart = LightweightCharts.createChart(indicatorChartEl, {
   },
 });
 
+const hvChart = LightweightCharts.createChart(hvChartEl, {
+  ...baseChartOptions,
+  timeScale: {
+    ...baseTimeScale,
+    visible: true,
+    tickMarkFormatter: formatTimeLabel,
+  },
+  rightPriceScale: {
+    borderVisible: false,
+    visible: true,
+    textColor: '#f8fafc',
+  },
+  leftPriceScale: {
+    borderVisible: false,
+    visible: false,
+  },
+});
+
 const candleSeries = priceChart.addCandlestickSeries({
   upColor: '#22d3ee',
   downColor: '#ef4444',
@@ -119,19 +139,45 @@ indicatorSeries.createPriceLine({
   });
 });
 
+const hvSeries = hvChart.addLineSeries({
+  color: '#60a5fa',
+  lineWidth: 2,
+  priceLineVisible: false,
+  lastValueVisible: true,
+  priceFormat: {
+    type: 'custom',
+    minMove: 0.01,
+    formatter: (value) => value.toFixed(2),
+  },
+});
+
+hvSeries.createPriceLine({
+  price: 0,
+  color: '#64748b',
+  lineWidth: 1,
+  lineStyle: LightweightCharts.LineStyle.Dotted,
+  axisLabelVisible: true,
+  title: '0σ',
+});
+
 linkTimeScales(priceChart, indicatorChart);
+linkTimeScales(priceChart, hvChart);
+linkTimeScales(hvChart, indicatorChart);
 
 const DEFAULT_SMA_PERIOD = 50;
 const DEFAULT_WINDOW = 500;
+const DEFAULT_HV_PERIOD = 50;
 
 let allCandles = [];
 let allTrades = [];
 let currentSmaPeriod =
   sanitizePeriod(Number(smaInput.value)) || DEFAULT_SMA_PERIOD;
+let currentHvPeriod = sanitizePeriod(Number(hvInput.value)) || DEFAULT_HV_PERIOD;
 let currentWindowSize =
   sanitizeWindow(Number(windowInput.value)) || DEFAULT_WINDOW;
 
 smaInput.value = currentSmaPeriod;
+hvInput.value = currentHvPeriod;
 windowInput.value = currentWindowSize;
 
 const measurementOverlay = createMeasureOverlay();
@@ -172,6 +218,7 @@ function renderCandles(candles) {
   );
 
   priceChart.timeScale().fitContent();
+  hvChart.timeScale().fitContent();
   indicatorChart.timeScale().fitContent();
 }
 
@@ -209,45 +256,64 @@ function renderTrades(trades) {
 function applySettings() {
   const period = sanitizePeriod(Number(smaInput.value));
   if (!period) {
-    setStatus('Введите период SMA (> 0).', true);
+    setStatus('Enter SMA period (> 0).', true);
+    return;
+  }
+
+  const hvPeriod = sanitizePeriod(Number(hvInput.value));
+  if (!hvPeriod || hvPeriod < 2) {
+    setStatus('Enter HV period (>= 2).', true);
     return;
   }
 
   const windowSize = sanitizeWindow(Number(windowInput.value));
   if (!windowSize) {
-    setStatus('Введите окно Z-score (не менее 10).', true);
+    setStatus('Enter Z-score window (min 10).', true);
     return;
   }
 
   if (!allCandles.length) {
-    setStatus('Сначала загрузите свечи.', true);
+    setStatus('No candles loaded.', true);
     return;
   }
 
   if (period > allCandles.length) {
-    setStatus('Недостаточно свечей для такого периода.', true);
+    setStatus('Not enough candles for that SMA period.', true);
     return;
   }
 
-  const { sma, zScore } = calculateSmaAndZScore(
+  if (hvPeriod > allCandles.length) {
+    setStatus('Not enough candles for that HV period.', true);
+    return;
+  }
+
+  const { sma, zScore, hvZ } = calculateIndicators(
     allCandles,
     period,
     windowSize,
+    hvPeriod,
   );
 
   currentSmaPeriod = period;
+  currentHvPeriod = hvPeriod;
   currentWindowSize = windowSize;
   smaInput.value = period;
+  hvInput.value = hvPeriod;
   windowInput.value = windowSize;
 
   smaSeries.setData(sma);
   indicatorSeries.setData(zScore);
+  hvSeries.setData(hvZ);
   setStatus('');
 }
 
-function calculateSmaAndZScore(candles, period, windowSize) {
+function calculateIndicators(candles, period, windowSize, hvPeriod) {
   const sma = [];
   const zScore = candles.map((candle) => ({
+    time: candle.time,
+    value: null,
+  }));
+  const hvZ = candles.map((candle) => ({
     time: candle.time,
     value: null,
   }));
@@ -257,8 +323,16 @@ function calculateSmaAndZScore(candles, period, windowSize) {
   let windowSumSquares = 0;
   let rollingSum = 0;
 
+  const retWindow = [];
+  let retSum = 0;
+  let retSumSquares = 0;
+
+  const hvWindow = [];
+  let hvSum = 0;
+  let hvSumSquares = 0;
+
   for (let i = 0; i < candles.length; i += 1) {
-    const price = candles[i].low; // отклонения считаем от low
+    const price = candles[i].low; // РѕС‚РєР»РѕРЅРµРЅРёСЏ СЃС‡РёС‚Р°РµРј РѕС‚ low
     rollingSum += price;
 
     if (i >= period) {
@@ -300,15 +374,66 @@ function calculateSmaAndZScore(candles, period, windowSize) {
 
       zScore[i].value = deviationPct > 0 ? value : 0;
     }
+
+    // historical volatility z-score (rolling stdev of log returns)
+    if (i >= 1) {
+      const prevClose = candles[i - 1].close;
+      const currClose = candles[i].close;
+
+      if (prevClose > 0 && currClose > 0) {
+        const ret = Math.log(currClose / prevClose);
+        retWindow.push(ret);
+        retSum += ret;
+        retSumSquares += ret * ret;
+
+        if (retWindow.length > hvPeriod) {
+          const removed = retWindow.shift();
+          retSum -= removed;
+          retSumSquares -= removed * removed;
+        }
+
+        if (retWindow.length === hvPeriod) {
+          const meanRet = retSum / hvPeriod;
+          const variance = Math.max(
+            retSumSquares / hvPeriod - meanRet * meanRet,
+            0,
+          );
+          const hvValue = Math.sqrt(variance) * 100; // % СЃС‚Рґ. РѕС‚РєР»РѕРЅРµРЅРёРµ
+
+          hvWindow.push(hvValue);
+          hvSum += hvValue;
+          hvSumSquares += hvValue * hvValue;
+
+          if (hvWindow.length > windowSize) {
+            const removedHv = hvWindow.shift();
+            hvSum -= removedHv;
+            hvSumSquares -= removedHv * removedHv;
+          }
+
+          if (hvWindow.length >= 2) {
+            const hvMean = hvSum / hvWindow.length;
+            const hvVar = Math.max(
+              hvSumSquares / hvWindow.length - hvMean * hvMean,
+              0,
+            );
+            const hvStd = hvVar > 0 ? Math.sqrt(hvVar) : 0;
+            const hvZVal = hvStd > 0 ? (hvValue - hvMean) / hvStd : 0;
+            hvZ[i].value = hvZVal;
+          } else {
+            hvZ[i].value = 0;
+          }
+        }
+      }
+    }
   }
 
-  return { sma, zScore };
+  return { sma, zScore, hvZ };
 }
 
 function toggleMeasure() {
   measureEnabled = !measureEnabled;
   measureToggleBtn.setAttribute('aria-pressed', String(measureEnabled));
-  measureToggleBtn.textContent = measureEnabled ? 'Линейка (вкл)' : 'Линейка';
+  measureToggleBtn.textContent = measureEnabled ? 'Р›РёРЅРµР№РєР° (РІРєР»)' : 'Р›РёРЅРµР№РєР°';
 
   priceChart.applyOptions({
     handleScroll: {
@@ -408,9 +533,9 @@ function renderMeasurement() {
 
   const deltaTime = formatDeltaTime(startTime, endTime);
   const labelLines = [
-    `ΔP: ${deltaPrice.toFixed(3)} (${deltaPct.toFixed(2)}%)`,
-    `Свечи: ${bars ?? '—'}`,
-    `Δt: ${deltaTime}`,
+    `dP: ${deltaPrice.toFixed(3)} (${deltaPct.toFixed(2)}%)`,
+    `Bars: ${bars ?? '—'}`,
+    `Time: ${deltaTime}`,
   ];
 
   measurementOverlay.label.textContent = labelLines.join('\n');
@@ -428,7 +553,7 @@ function eventToPoint(event) {
 
 function formatDeltaTime(startTime, endTime) {
   if (!startTime || !endTime) {
-    return '—';
+    return 'вЂ”';
   }
   const startMs =
     typeof startTime === 'number' ? startTime * 1000 : startTime.getTime();
@@ -441,9 +566,9 @@ function formatDeltaTime(startTime, endTime) {
   const minutes = totalMinutes % 60;
 
   const parts = [];
-  if (days) parts.push(`${days}д`);
-  if (hours) parts.push(`${hours}ч`);
-  parts.push(`${minutes}м`);
+  if (days) parts.push(`${days}Рґ`);
+  if (hours) parts.push(`${hours}С‡`);
+  parts.push(`${minutes}Рј`);
 
   return parts.join(' ');
 }
@@ -499,6 +624,7 @@ function formatProfit(value) {
 
 function toggleControls(disabled) {
   smaInput.disabled = disabled;
+  hvInput.disabled = disabled;
   windowInput.disabled = disabled;
   measureToggleBtn.disabled = disabled;
 }
@@ -512,6 +638,11 @@ function resizeCharts() {
   priceChart.applyOptions({
     width: priceChartEl.clientWidth,
     height: priceChartEl.clientHeight,
+  });
+
+  hvChart.applyOptions({
+    width: hvChartEl.clientWidth,
+    height: hvChartEl.clientHeight,
   });
 
   indicatorChart.applyOptions({
@@ -572,6 +703,7 @@ measureToggleBtn.addEventListener('click', () => toggleMeasure());
 
 ['change', 'blur'].forEach((evt) => {
   smaInput.addEventListener(evt, () => applySettings());
+  hvInput.addEventListener(evt, () => applySettings());
   windowInput.addEventListener(evt, () => applySettings());
 });
 
@@ -579,3 +711,8 @@ window.addEventListener('resize', resizeCharts);
 resizeCharts();
 
 bootstrap();
+
+
+
+
+

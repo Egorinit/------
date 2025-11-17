@@ -26,6 +26,17 @@
           />
         </div>
         <div class="control-field">
+          <label for="hv-input">Период HV</label>
+          <input
+            id="hv-input"
+            type="number"
+            min="2"
+            max="2000"
+            step="1"
+            value="50"
+          />
+        </div>
+        <div class="control-field">
           <label for="window-input">Окно Z-score</label>
           <input
             id="window-input"
@@ -44,6 +55,7 @@
 
       <section class="chart-wrapper">
         <div id="price-chart"></div>
+        <div id="hv-chart"></div>
         <div id="indicator-chart"></div>
       </section>
     </main>

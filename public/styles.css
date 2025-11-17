@@ -103,6 +103,13 @@ main {
   position: relative;
 }
 
+#hv-chart {
+  flex: 1.1;
+  min-height: 160px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  padding-top: 8px;
+}
+
 #indicator-chart {
   flex: 1.25;
   min-height: 180px;
