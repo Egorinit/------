@@ -160,6 +160,17 @@ hvSeries.createPriceLine({
   title: '0σ',
 });
 
+[3, 4].forEach((level) => {
+  hvSeries.createPriceLine({
+    price: level,
+    color: level === 3 ? '#fbbf24' : '#f87171',
+    lineWidth: 1,
+    lineStyle: LightweightCharts.LineStyle.Dashed,
+    axisLabelVisible: true,
+    title: `${level}σ`,
+  });
+});
+
 linkTimeScales(priceChart, indicatorChart);
 linkTimeScales(priceChart, hvChart);
 linkTimeScales(hvChart, indicatorChart);
@@ -167,6 +178,7 @@ linkTimeScales(hvChart, indicatorChart);
 const DEFAULT_SMA_PERIOD = 50;
 const DEFAULT_WINDOW = 500;
 const DEFAULT_HV_PERIOD = 50;
+const HV_ANNUALIZATION_DAYS = 365;
 
 let allCandles = [];
 let allTrades = [];
@@ -398,7 +410,8 @@ function calculateIndicators(candles, period, windowSize, hvPeriod) {
             retSumSquares / hvPeriod - meanRet * meanRet,
             0,
           );
-          const hvValue = Math.sqrt(variance) * 100; // % СЃС‚Рґ. РѕС‚РєР»РѕРЅРµРЅРёРµ
+          const hvStd = Math.sqrt(variance);
+          const hvValue = hvStd * Math.sqrt(HV_ANNUALIZATION_DAYS) * 100;
 
           hvWindow.push(hvValue);
           hvSum += hvValue;
@@ -711,6 +724,8 @@ window.addEventListener('resize', resizeCharts);
 resizeCharts();
 
 bootstrap();
+
+
 
 
 
