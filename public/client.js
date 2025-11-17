@@ -241,6 +241,23 @@ function renderTrades(trades) {
   }
 
   const markers = trades.flatMap((trade, index) => {
+    const exitType = (trade.exitType || '').toUpperCase();
+    const exitMeta =
+      {
+        TP: { color: '#22c55e', shape: 'circle' },
+        SL: { color: '#ef4444', shape: 'circle' },
+        MARKET: { color: '#cbd5f5', shape: 'circle' },
+      }[exitType] || {
+        color: trade.profit >= 0 ? '#22c55e' : '#ef4444',
+        shape: 'circle',
+      };
+
+    const profitText =
+      trade.profit != null && Number.isFinite(trade.profit)
+        ? `${trade.profit >= 0 ? '+' : ''}${formatProfit(trade.profit)}`
+        : '';
+    const exitText = [exitType || '', profitText].filter(Boolean).join(' ');
+
     const entryMarker = {
       time: trade.openTime,
       position: 'belowBar',
@@ -253,9 +270,9 @@ function renderTrades(trades) {
     const exitMarker = {
       time: trade.closeTime,
       position: 'aboveBar',
-      color: trade.profit >= 0 ? '#22c55e' : '#ef4444',
-      shape: 'circle',
-      text: `${trade.profit >= 0 ? '+' : ''}${formatProfit(trade.profit)}`,
+      color: exitMeta.color,
+      shape: exitMeta.shape,
+      text: exitText || 'Exit',
       id: `exit-${trade.id ?? index}`,
     };
 
