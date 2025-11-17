@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>INJ/USDT • TradingView Lightweight</title>
+    <title>INJ/USDT — TradingView Lightweight</title>
     <link rel="stylesheet" href="styles.css" />
     <script
       src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"
@@ -13,7 +13,7 @@
   </head>
   <body>
     <main>
-      <section class="controls" aria-label="Настройки графика">
+      <section class="controls" aria-label="Панель управления">
         <div class="control-field">
           <label for="sma-input">Период SMA</label>
           <input
@@ -36,7 +36,9 @@
             value="500"
           />
         </div>
-        <button id="apply-sma" type="button">Применить</button>
+        <button id="measure-toggle" type="button" aria-pressed="false">
+          Линейка
+        </button>
         <span id="status" aria-live="polite"></span>
       </section>
 

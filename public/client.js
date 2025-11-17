@@ -1,6 +1,6 @@
 const smaInput = document.getElementById('sma-input');
 const windowInput = document.getElementById('window-input');
-const applySmaBtn = document.getElementById('apply-sma');
+const measureToggleBtn = document.getElementById('measure-toggle');
 const statusEl = document.getElementById('status');
 const priceChartEl = document.getElementById('price-chart');
 const indicatorChartEl = document.getElementById('indicator-chart');
@@ -134,6 +134,11 @@ let currentWindowSize =
 smaInput.value = currentSmaPeriod;
 windowInput.value = currentWindowSize;
 
+const measurementOverlay = createMeasureOverlay();
+priceChartEl.appendChild(measurementOverlay.container);
+let measureEnabled = false;
+let measureState = null;
+
 async function fetchCandles() {
   const response = await fetch('/api/candles');
   if (!response.ok) {
@@ -203,23 +208,23 @@ function renderTrades(trades) {
 function applySettings() {
   const period = sanitizePeriod(Number(smaInput.value));
   if (!period) {
-    setStatus('Enter SMA period greater than zero.', true);
+    setStatus('Введите период SMA (> 0).', true);
     return;
   }
 
   const windowSize = sanitizeWindow(Number(windowInput.value));
   if (!windowSize) {
-    setStatus('Enter Z-score window (at least 10).', true);
+    setStatus('Введите окно Z-score (не менее 10).', true);
     return;
   }
 
   if (!allCandles.length) {
-    setStatus('Load candles first.', true);
+    setStatus('Сначала загрузите свечи.', true);
     return;
   }
 
   if (period > allCandles.length) {
-    setStatus('Not enough candles for that period.', true);
+    setStatus('Недостаточно свечей для такого периода.', true);
     return;
   }
 
@@ -252,7 +257,7 @@ function calculateSmaAndZScore(candles, period, windowSize) {
   let rollingSum = 0;
 
   for (let i = 0; i < candles.length; i += 1) {
-    const price = candles[i].low; // считаем отклонение и SMA от low
+    const price = candles[i].low; // отклонения считаем от low
     rollingSum += price;
 
     if (i >= period) {
@@ -297,6 +302,147 @@ function calculateSmaAndZScore(candles, period, windowSize) {
   }
 
   return { sma, zScore };
+}
+
+function toggleMeasure() {
+  measureEnabled = !measureEnabled;
+  measureToggleBtn.setAttribute('aria-pressed', String(measureEnabled));
+  measureToggleBtn.textContent = measureEnabled ? 'Линейка (вкл)' : 'Линейка';
+
+  priceChart.applyOptions({
+    handleScroll: {
+      mouseWheel: !measureEnabled,
+      pressedMouseMove: !measureEnabled,
+    },
+    handleScale: {
+      axisPressedMouseMove: !measureEnabled,
+      pinch: !measureEnabled,
+      mouseWheel: !measureEnabled,
+    },
+  });
+
+  if (!measureEnabled) {
+    clearMeasurement();
+  }
+}
+
+function clearMeasurement() {
+  measureState = null;
+  measurementOverlay.container.style.display = 'none';
+}
+
+function onPointerDown(event) {
+  if (!measureEnabled || event.button !== 0) {
+    return;
+  }
+  event.preventDefault();
+  const point = eventToPoint(event);
+  measureState = { start: point, end: point };
+  renderMeasurement();
+}
+
+function onPointerMove(event) {
+  if (!measureEnabled || !measureState) {
+    return;
+  }
+  const point = eventToPoint(event);
+  measureState.end = point;
+  renderMeasurement();
+}
+
+function onPointerUp(event) {
+  if (!measureEnabled || event.button !== 0 || !measureState) {
+    return;
+  }
+  const point = eventToPoint(event);
+  measureState.end = point;
+  renderMeasurement();
+}
+
+function renderMeasurement() {
+  if (!measureState) {
+    clearMeasurement();
+    return;
+  }
+
+  const { start, end } = measureState;
+  const left = Math.min(start.x, end.x);
+  const top = Math.min(start.y, end.y);
+  const width = Math.abs(end.x - start.x);
+  const height = Math.abs(end.y - start.y);
+
+  measurementOverlay.container.style.display = 'block';
+  measurementOverlay.rect.style.left = `${left}px`;
+  measurementOverlay.rect.style.top = `${top}px`;
+  measurementOverlay.rect.style.width = `${width}px`;
+  measurementOverlay.rect.style.height = `${height}px`;
+
+  measurementOverlay.lineX.style.left = `${left}px`;
+  measurementOverlay.lineX.style.width = `${width}px`;
+  measurementOverlay.lineX.style.top = `${end.y}px`;
+
+  measurementOverlay.lineY.style.top = `${top}px`;
+  measurementOverlay.lineY.style.height = `${height}px`;
+  measurementOverlay.lineY.style.left = `${end.x}px`;
+
+  const startPrice = candleSeries.coordinateToPrice(start.y);
+  const endPrice = candleSeries.coordinateToPrice(end.y);
+  const startTime = priceChart.timeScale().coordinateToTime(start.x);
+  const endTime = priceChart.timeScale().coordinateToTime(end.x);
+  const startLogical = priceChart.timeScale().coordinateToLogical(start.x);
+  const endLogical = priceChart.timeScale().coordinateToLogical(end.x);
+  const bars =
+    Number.isFinite(startLogical) && Number.isFinite(endLogical)
+      ? Math.abs(Math.round(endLogical - startLogical))
+      : null;
+
+  let deltaPrice = 0;
+  let deltaPct = 0;
+  if (Number.isFinite(startPrice) && Number.isFinite(endPrice)) {
+    deltaPrice = endPrice - startPrice;
+    deltaPct = startPrice !== 0 ? (deltaPrice / startPrice) * 100 : 0;
+  }
+
+  const deltaTime = formatDeltaTime(startTime, endTime);
+  const labelLines = [
+    `ΔP: ${deltaPrice.toFixed(3)} (${deltaPct.toFixed(2)}%)`,
+    `Свечи: ${bars ?? '—'}`,
+    `Δt: ${deltaTime}`,
+  ];
+
+  measurementOverlay.label.textContent = labelLines.join('\n');
+  measurementOverlay.label.style.left = `${end.x}px`;
+  measurementOverlay.label.style.top = `${end.y - 8}px`;
+}
+
+function eventToPoint(event) {
+  const rect = priceChartEl.getBoundingClientRect();
+  return {
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
+  };
+}
+
+function formatDeltaTime(startTime, endTime) {
+  if (!startTime || !endTime) {
+    return '—';
+  }
+  const startMs =
+    typeof startTime === 'number' ? startTime * 1000 : startTime.getTime();
+  const endMs = typeof endTime === 'number' ? endTime * 1000 : endTime.getTime();
+  const diffMs = Math.abs(endMs - startMs);
+
+  const totalMinutes = Math.floor(diffMs / 60000);
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const minutes = totalMinutes % 60;
+
+  const parts = [];
+  if (days) parts.push(`${days}д`);
+  if (hours) parts.push(`${hours}ч`);
+  parts.push(`${minutes}м`);
+
+  return parts.join(' ');
 }
 
 async function bootstrap() {
@@ -351,7 +497,7 @@ function formatProfit(value) {
 function toggleControls(disabled) {
   smaInput.disabled = disabled;
   windowInput.disabled = disabled;
-  applySmaBtn.disabled = disabled;
+  measureToggleBtn.disabled = disabled;
 }
 
 function setStatus(text, isError = false) {
@@ -394,19 +540,39 @@ function linkTimeScales(chartA, chartB) {
   });
 }
 
+function createMeasureOverlay() {
+  const container = document.createElement('div');
+  container.className = 'measure-overlay';
+  container.style.display = 'none';
+
+  const rect = document.createElement('div');
+  rect.className = 'measure-rect';
+
+  const lineX = document.createElement('div');
+  lineX.className = 'measure-line-x';
+
+  const lineY = document.createElement('div');
+  lineY.className = 'measure-line-y';
+
+  const label = document.createElement('div');
+  label.className = 'measure-label';
+
+  container.append(rect, lineX, lineY, label);
+  return { container, rect, lineX, lineY, label };
+}
+
+priceChartEl.addEventListener('pointerdown', onPointerDown);
+window.addEventListener('pointermove', onPointerMove);
+window.addEventListener('pointerup', onPointerUp);
+
+measureToggleBtn.addEventListener('click', () => toggleMeasure());
+
+['change', 'blur'].forEach((evt) => {
+  smaInput.addEventListener(evt, () => applySettings());
+  windowInput.addEventListener(evt, () => applySettings());
+});
+
 window.addEventListener('resize', resizeCharts);
 resizeCharts();
-
-applySmaBtn.addEventListener('click', () => applySettings());
-smaInput.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') {
-    applySettings();
-  }
-});
-windowInput.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') {
-    applySettings();
-  }
-});
 
 bootstrap();
