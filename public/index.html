@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>INJ/USDT • TradingView Lightweight</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script
+      src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"
+      defer
+    ></script>
+    <script type="module" src="client.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <section class="controls" aria-label="Настройки графика">
+        <div class="control-field">
+          <label for="sma-input">Период SMA</label>
+          <input
+            id="sma-input"
+            type="number"
+            min="1"
+            max="2000"
+            step="1"
+            value="50"
+          />
+        </div>
+        <div class="control-field">
+          <label for="window-input">Окно Z-score</label>
+          <input
+            id="window-input"
+            type="number"
+            min="10"
+            max="10000"
+            step="10"
+            value="500"
+          />
+        </div>
+        <button id="apply-sma" type="button">Применить</button>
+        <span id="status" aria-live="polite"></span>
+      </section>
+
+      <section class="chart-wrapper">
+        <div id="price-chart"></div>
+        <div id="indicator-chart"></div>
+      </section>
+    </main>
+  </body>
+</html>

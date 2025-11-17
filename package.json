@@ -1,0 +1,17 @@
+{
+  "name": "injusdt-lightweight-viewer",
+  "version": "1.0.0",
+  "description": "Local TradingView Lightweight Charts viewer for 1 minute INJ/USDT candles.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "tradingview",
+    "lightweight-charts",
+    "candles",
+    "injusdt"
+  ],
+  "author": "",
+  "license": "MIT"
+}

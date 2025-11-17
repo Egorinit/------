@@ -1,0 +1,110 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+main {
+  min-height: 100vh;
+  padding: 24px clamp(16px, 4vw, 48px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 10px;
+}
+
+.control-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.control-field label {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: #cbd5f5;
+}
+
+.controls input {
+  width: 140px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+.controls button {
+  padding: 8px 20px;
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  background: linear-gradient(135deg, #22d3ee, #3b82f6);
+  color: #0f172a;
+  transition: transform 0.15s ease;
+}
+
+.controls button:active {
+  transform: scale(0.97);
+}
+
+.controls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+#status {
+  flex: 1;
+  min-height: 1.2em;
+  color: #94a3b8;
+  font-size: 0.9rem;
+}
+
+#status.error {
+  color: #f87171;
+}
+
+.chart-wrapper {
+  flex: 1;
+  min-height: 65vh;
+  background: rgba(15, 23, 42, 0.8);
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#price-chart,
+#indicator-chart {
+  width: 100%;
+}
+
+#price-chart {
+  flex: 4;
+  min-height: 360px;
+}
+
+#indicator-chart {
+  flex: 1.25;
+  min-height: 180px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  padding-top: 8px;
+}
