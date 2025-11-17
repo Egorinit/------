@@ -138,6 +138,7 @@ const measurementOverlay = createMeasureOverlay();
 priceChartEl.appendChild(measurementOverlay.container);
 let measureEnabled = false;
 let measureState = null;
+let isDrawing = false;
 
 async function fetchCandles() {
   const response = await fetch('/api/candles');
@@ -338,11 +339,12 @@ function onPointerDown(event) {
   event.preventDefault();
   const point = eventToPoint(event);
   measureState = { start: point, end: point };
+  isDrawing = true;
   renderMeasurement();
 }
 
 function onPointerMove(event) {
-  if (!measureEnabled || !measureState) {
+  if (!measureEnabled || !measureState || !isDrawing) {
     return;
   }
   const point = eventToPoint(event);
@@ -351,11 +353,12 @@ function onPointerMove(event) {
 }
 
 function onPointerUp(event) {
-  if (!measureEnabled || event.button !== 0 || !measureState) {
+  if (!measureEnabled || event.button !== 0 || !measureState || !isDrawing) {
     return;
   }
   const point = eventToPoint(event);
   measureState.end = point;
+  isDrawing = false;
   renderMeasurement();
 }
 
