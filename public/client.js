@@ -463,7 +463,7 @@ function calculateIndicators(candles, period, windowSize, hvPeriod) {
 function toggleMeasure() {
   measureEnabled = !measureEnabled;
   measureToggleBtn.setAttribute('aria-pressed', String(measureEnabled));
-  measureToggleBtn.textContent = measureEnabled ? 'Р›РёРЅРµР№РєР° (РІРєР»)' : 'Р›РёРЅРµР№РєР°';
+  measureToggleBtn.textContent = measureEnabled ? 'Линейка (вкл)' : 'Линейка';
 
   priceChart.applyOptions({
     handleScroll: {
@@ -583,7 +583,7 @@ function eventToPoint(event) {
 
 function formatDeltaTime(startTime, endTime) {
   if (!startTime || !endTime) {
-    return 'вЂ”';
+    return '—';
   }
   const startMs =
     typeof startTime === 'number' ? startTime * 1000 : startTime.getTime();
@@ -596,9 +596,9 @@ function formatDeltaTime(startTime, endTime) {
   const minutes = totalMinutes % 60;
 
   const parts = [];
-  if (days) parts.push(`${days}Рґ`);
-  if (hours) parts.push(`${hours}С‡`);
-  parts.push(`${minutes}Рј`);
+  if (days) parts.push(`${days}d`);
+  if (hours) parts.push(`${hours}h`);
+  parts.push(`${minutes}m`);
 
   return parts.join(' ');
 }
@@ -647,7 +647,7 @@ function formatPrice(value) {
 
 function formatProfit(value) {
   if (!Number.isFinite(value)) {
-    return '0.00';
+    return '—';
   }
   return value.toFixed(2);
 }
@@ -741,6 +741,8 @@ window.addEventListener('resize', resizeCharts);
 resizeCharts();
 
 bootstrap();
+
+
 
 
 
