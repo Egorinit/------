@@ -50,6 +50,17 @@
         <button id="measure-toggle" type="button" aria-pressed="false">
           Линейка
         </button>
+        <div class="control-row">
+          <button id="prev-trade" type="button">← К предыдущей сделке</button>
+          <button id="next-trade" type="button">К следующей сделке →</button>
+        </div>
+        <div class="control-row">
+          <label for="goto-date">К дате (YYYY-MM-DD HH:MM)</label>
+          <div class="control-inline">
+            <input id="goto-date" type="text" placeholder="2025-09-29 06:30" />
+            <button id="goto-date-btn" type="button">Перейти</button>
+          </div>
+        </div>
         <span id="status" aria-live="polite"></span>
       </section>
 

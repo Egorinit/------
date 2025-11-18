@@ -69,6 +69,28 @@ main {
   opacity: 0.6;
 }
 
+.control-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.control-inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+#goto-date {
+  width: 200px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
 #status {
   flex: 1;
   min-height: 1.2em;

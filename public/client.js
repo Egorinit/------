@@ -5,6 +5,10 @@ const smaInput = document.getElementById('sma-input');
 const hvInput = document.getElementById('hv-input');
 const windowInput = document.getElementById('window-input');
 const measureToggleBtn = document.getElementById('measure-toggle');
+const prevTradeBtn = document.getElementById('prev-trade');
+const nextTradeBtn = document.getElementById('next-trade');
+const gotoDateInput = document.getElementById('goto-date');
+const gotoDateBtn = document.getElementById('goto-date-btn');
 const statusEl = document.getElementById('status');
 const priceChartEl = document.getElementById('price-chart');
 const hvChartEl = document.getElementById('hv-chart');
@@ -189,6 +193,7 @@ let currentSmaPeriod =
 let currentHvPeriod = sanitizePeriod(Number(hvInput.value)) || DEFAULT_HV_PERIOD;
 let currentWindowSize =
   sanitizeWindow(Number(windowInput.value)) || DEFAULT_WINDOW;
+let currentTradeIndex = -1;
 
 smaInput.value = currentSmaPeriod;
 hvInput.value = currentHvPeriod;
@@ -219,8 +224,10 @@ function renderCandles(candles) {
 function renderTrades(trades) {
   if (!Array.isArray(trades) || !trades.length) {
     candleSeries.setMarkers([]);
+    currentTradeIndex = -1;
     return;
   }
+  currentTradeIndex = 0;
 
   const markers = trades.flatMap((trade, index) => {
     const exitType = (trade.exitType || '').toUpperCase();
@@ -350,6 +357,9 @@ function toggleControls(disabled) {
   hvInput.disabled = disabled;
   windowInput.disabled = disabled;
   measureToggleBtn.disabled = disabled;
+  prevTradeBtn.disabled = disabled;
+  nextTradeBtn.disabled = disabled;
+  gotoDateBtn.disabled = disabled;
 }
 
 function setStatus(text, isError = false) {
@@ -597,4 +607,57 @@ priceChartEl.addEventListener('pointerdown', onPointerDown);
 window.addEventListener('pointermove', onPointerMove);
 window.addEventListener('pointerup', onPointerUp);
 
+prevTradeBtn.addEventListener('click', () => focusTrade(-1));
+nextTradeBtn.addEventListener('click', () => focusTrade(1));
+gotoDateBtn.addEventListener('click', () => jumpToDate(gotoDateInput.value));
+
 bootstrap();
+
+function focusTrade(direction) {
+  if (!allTrades.length) return;
+  if (currentTradeIndex === -1) {
+    currentTradeIndex = 0;
+  } else {
+    currentTradeIndex =
+      (currentTradeIndex + direction + allTrades.length) % allTrades.length;
+  }
+  const trade = allTrades[currentTradeIndex];
+  if (trade) {
+    scrollToTime(trade.openTime);
+  }
+}
+
+function jumpToDate(input) {
+  if (!input || !allCandles.length) return;
+  const parsed = Date.parse(input.replace(' ', 'T'));
+  if (!Number.isFinite(parsed)) {
+    setStatus('Не получилось разобрать дату.', true);
+    return;
+  }
+  const target = Math.floor(parsed / 1000);
+  scrollToTime(target);
+  setStatus('');
+}
+
+function scrollToTime(targetTime) {
+  if (!Number.isFinite(targetTime) || !allCandles.length) return;
+  const nearest = findNearestCandleTime(targetTime);
+  if (!nearest) return;
+  const look = 60 * 60 * 2; // две минуты по шкале секунд? actually 2h
+  const from = nearest - look;
+  const to = nearest + look;
+  priceChart.timeScale().setVisibleRange({ from, to });
+}
+
+function findNearestCandleTime(targetTime) {
+  let nearest = null;
+  let bestDiff = Infinity;
+  for (const candle of allCandles) {
+    const diff = Math.abs(candle.time - targetTime);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      nearest = candle.time;
+    }
+  }
+  return nearest;
+}
