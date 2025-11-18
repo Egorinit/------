@@ -231,7 +231,6 @@ function renderTrades(trades) {
 
   const markers = trades.flatMap((trade, index) => {
     const orderTag = formatOrderTag(trade.orderId);
-    const exitTag = formatOrderTag(trade.exitOrderId);
     const exitType = (trade.exitType || '').toUpperCase();
     const exitMeta =
       {
@@ -247,7 +246,7 @@ function renderTrades(trades) {
       trade.profit != null && Number.isFinite(trade.profit)
         ? `${trade.profit >= 0 ? '+' : ''}${formatProfit(trade.profit)}`
         : '';
-    const exitText = [exitType || '', profitText, exitTag]
+    const exitText = [exitType || '', profitText, orderTag]
       .filter(Boolean)
       .join(' ');
 
