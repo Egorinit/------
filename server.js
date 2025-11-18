@@ -229,6 +229,93 @@ function parseOrdersToTrades(lines) {
   }
 
   const header = lines.shift().split(',');
+  const hasNewFormat = header.some(
+    (col) => col && col.trim().toLowerCase() === 'order_type',
+  );
+
+  if (hasNewFormat) {
+    return parseOrdersV2(lines, header);
+  }
+
+  return parseOrdersV1(lines, header);
+}
+
+function parseOrdersV2(lines, header) {
+  const idx = columnIndexFactory(header);
+
+  const orders = lines
+    .map((line) => {
+      const parts = line.split(',');
+      const id = getColumn(parts, idx('order_id'));
+      const parentId = getColumn(parts, idx('parent_order_id')) || null;
+      const typeRaw = (getColumn(parts, idx('order_type')) || '').toLowerCase();
+      const sideRaw = (getColumn(parts, idx('side')) || '').toLowerCase();
+      const price = Number(getColumn(parts, idx('price')));
+      const size = Number(getColumn(parts, idx('size')));
+      const level = getColumn(parts, idx('lvl')) || null;
+      const ts =
+        getColumn(parts, idx('filled_at')) ||
+        getColumn(parts, idx('created_at')) ||
+        null;
+      const time = parseTimestamp(ts);
+
+      if (!id || !time || !Number.isFinite(price) || !sideRaw) return null;
+
+      return {
+        id,
+        parentId,
+        type: typeRaw,
+        side: sideRaw,
+        price,
+        size: Number.isFinite(size) ? size : null,
+        level,
+        time,
+      };
+    })
+    .filter(Boolean);
+
+  const byParent = new Map();
+  orders.forEach((o) => {
+    if (!o.parentId) return;
+    if (!byParent.has(o.parentId)) byParent.set(o.parentId, []);
+    byParent.get(o.parentId).push(o);
+  });
+
+  const trades = [];
+
+  orders.forEach((order) => {
+    if (order.side !== 'buy') return;
+    const exits = (byParent.get(order.id) || []).filter((child) =>
+      ['take profit', 'stop loss'].includes(child.type),
+    );
+    if (!exits.length) return;
+
+    exits.sort((a, b) => a.time - b.time);
+    const exit = exits[0];
+
+    const size =
+      Number.isFinite(order.size) && order.size > 0 ? order.size : exit.size;
+    const profit = Number.isFinite(size)
+      ? (exit.price - order.price) * size
+      : exit.price - order.price;
+
+    trades.push({
+      id: trades.length,
+      size: size ?? 0,
+      openPrice: order.price,
+      closePrice: exit.price,
+      openTime: order.time,
+      closeTime: exit.time,
+      level: order.level || exit.level || null,
+      profit,
+      exitType: exit.type.toUpperCase(),
+    });
+  });
+
+  return trades;
+}
+
+function parseOrdersV1(lines, header) {
   const columnIndex = (name) =>
     header.findIndex(
       (col) => col && col.trim().toLowerCase() === name.toLowerCase(),
@@ -291,7 +378,6 @@ function parseOrdersToTrades(lines) {
 
   return trades;
 }
-
 function parseTimestamp(str) {
   if (!str) {
     return null;
@@ -375,4 +461,14 @@ function getColumn(parts, idx) {
     return null;
   }
   return parts[idx] ? parts[idx].trim() : null;
+}
+
+function columnIndexFactory(header) {
+  const lookup = new Map(
+    header.map((col, i) => [col ? col.trim().toLowerCase() : '', i]),
+  );
+  return (name) => {
+    const idx = lookup.get(name.toLowerCase());
+    return typeof idx === 'number' ? idx : -1;
+  };
 }
