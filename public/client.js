@@ -1,4 +1,7 @@
-﻿const smaInput = document.getElementById('sma-input');
+import { fetchCandles, fetchTrades } from './lib/api.js';
+import { calculateIndicators } from './lib/indicators.js';
+
+const smaInput = document.getElementById('sma-input');
 const hvInput = document.getElementById('hv-input');
 const windowInput = document.getElementById('window-input');
 const measureToggleBtn = document.getElementById('measure-toggle');
@@ -178,7 +181,6 @@ linkTimeScales(hvChart, indicatorChart);
 const DEFAULT_SMA_PERIOD = 50;
 const DEFAULT_WINDOW = 500;
 const DEFAULT_HV_PERIOD = 50;
-const HV_ANNUALIZATION_DAYS = 365;
 
 let allCandles = [];
 let allTrades = [];
@@ -197,26 +199,6 @@ priceChartEl.appendChild(measurementOverlay.container);
 let measureEnabled = false;
 let measureState = null;
 let isDrawing = false;
-
-async function fetchCandles() {
-  const response = await fetch('/api/candles');
-  if (!response.ok) {
-    throw new Error(`API responded with ${response.status}`);
-  }
-
-  const payload = await response.json();
-  return Array.isArray(payload.candles) ? payload.candles : [];
-}
-
-async function fetchTrades() {
-  const response = await fetch('/api/trades');
-  if (!response.ok) {
-    throw new Error(`API responded with ${response.status}`);
-  }
-
-  const payload = await response.json();
-  return Array.isArray(payload.trades) ? payload.trades : [];
-}
 
 function renderCandles(candles) {
   candleSeries.setData(
@@ -336,128 +318,104 @@ function applySettings() {
   setStatus('');
 }
 
-function calculateIndicators(candles, period, windowSize, hvPeriod) {
-  const sma = [];
-  const zScore = candles.map((candle) => ({
-    time: candle.time,
-    value: null,
-  }));
-  const hvZ = candles.map((candle) => ({
-    time: candle.time,
-    value: null,
-  }));
-
-  const window = [];
-  let windowSum = 0;
-  let windowSumSquares = 0;
-  let rollingSum = 0;
-
-  const retWindow = [];
-  let retSum = 0;
-  let retSumSquares = 0;
-
-  const hvWindow = [];
-  let hvSum = 0;
-  let hvSumSquares = 0;
-
-  for (let i = 0; i < candles.length; i += 1) {
-    const price = candles[i].low; // РѕС‚РєР»РѕРЅРµРЅРёСЏ СЃС‡РёС‚Р°РµРј РѕС‚ low
-    rollingSum += price;
-
-    if (i >= period) {
-      rollingSum -= candles[i - period].low;
-    }
-
-    if (i >= period - 1) {
-      const avg = rollingSum / period;
-      const diff = Math.max(0, avg - price);
-      const deviationPct = avg !== 0 ? (diff / avg) * 100 : 0;
-
-      sma.push({
-        time: candles[i].time,
-        value: avg,
-      });
-
-      let value = 0;
-      if (deviationPct > 0) {
-        if (window.length >= 2) {
-          const mean = windowSum / window.length;
-          const variance = Math.max(
-            windowSumSquares / window.length - mean * mean,
-            0,
-          );
-          const stdDev = variance > 0 ? Math.sqrt(variance) : 0;
-          value = stdDev > 0 ? (deviationPct - mean) / stdDev : 0;
-        }
-
-        window.push(deviationPct);
-        windowSum += deviationPct;
-        windowSumSquares += deviationPct * deviationPct;
-
-        if (window.length > windowSize) {
-          const removed = window.shift();
-          windowSum -= removed;
-          windowSumSquares -= removed * removed;
-        }
-      }
-
-      zScore[i].value = deviationPct > 0 ? value : 0;
-    }
-
-    // historical volatility z-score (rolling stdev of log returns)
-    if (i >= 1) {
-      const prevClose = candles[i - 1].close;
-      const currClose = candles[i].close;
-
-      if (prevClose > 0 && currClose > 0) {
-        const ret = Math.log(currClose / prevClose);
-        retWindow.push(ret);
-        retSum += ret;
-        retSumSquares += ret * ret;
-
-        if (retWindow.length > hvPeriod) {
-          const removed = retWindow.shift();
-          retSum -= removed;
-          retSumSquares -= removed * removed;
-        }
-
-        if (retWindow.length === hvPeriod) {
-          const meanRet = retSum / hvPeriod;
-          const variance = Math.max(
-            retSumSquares / hvPeriod - meanRet * meanRet,
-            0,
-          );
-          const hvStd = Math.sqrt(variance);
-          const hvValue = hvStd * Math.sqrt(HV_ANNUALIZATION_DAYS) * 100;
-
-          hvWindow.push(hvValue);
-          hvSum += hvValue;
-          hvSumSquares += hvValue * hvValue;
-
-          if (hvWindow.length > windowSize) {
-            const removedHv = hvWindow.shift();
-            hvSum -= removedHv;
-            hvSumSquares -= removedHv * removedHv;
-          }
-
-          if (hvWindow.length >= 2) {
-            const hvMean = hvSum / hvWindow.length;
-            const hvVar = Math.max(
-              hvSumSquares / hvWindow.length - hvMean * hvMean,
-              0,
-            );
-            const hvStd = hvVar > 0 ? Math.sqrt(hvVar) : 0;
-            const hvZVal = hvStd > 0 ? (hvValue - hvMean) / hvStd : 0;
-            hvZ[i].value = hvZVal;
-          } else {
-            hvZ[i].value = 0;
-          }
-        }
-      }
-    }
+function sanitizePeriod(value) {
+  if (!Number.isFinite(value) || value < 1) {
+    return null;
   }
 
-  return { sma, zScore, hvZ };
+  return Math.floor(value);
+}
+
+function sanitizeWindow(value) {
+  if (!Number.isFinite(value) || value < 10) {
+    return null;
+  }
+
+  return Math.floor(value);
+}
+
+function formatPrice(value) {
+  return Number(value).toFixed(2);
+}
+
+function formatProfit(value) {
+  if (!Number.isFinite(value)) {
+    return '0.00';
+  }
+  return value.toFixed(2);
+}
+
+function toggleControls(disabled) {
+  smaInput.disabled = disabled;
+  hvInput.disabled = disabled;
+  windowInput.disabled = disabled;
+  measureToggleBtn.disabled = disabled;
+}
+
+function setStatus(text, isError = false) {
+  statusEl.textContent = text;
+  statusEl.classList.toggle('error', Boolean(isError));
+}
+
+function resizeCharts() {
+  priceChart.applyOptions({
+    width: priceChartEl.clientWidth,
+    height: priceChartEl.clientHeight,
+  });
+
+  hvChart.applyOptions({
+    width: hvChartEl.clientWidth,
+    height: hvChartEl.clientHeight,
+  });
+
+  indicatorChart.applyOptions({
+    width: indicatorChartEl.clientWidth,
+    height: indicatorChartEl.clientHeight,
+  });
+}
+
+function linkTimeScales(chartA, chartB) {
+  let updatingFromA = false;
+  let updatingFromB = false;
+
+  chartA.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+    if (!range || updatingFromB) {
+      return;
+    }
+    updatingFromA = true;
+    chartB.timeScale().setVisibleLogicalRange(range);
+    updatingFromA = false;
+  });
+
+  chartB.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+    if (!range || updatingFromA) {
+      return;
+    }
+    updatingFromB = true;
+    chartA.timeScale().setVisibleLogicalRange(range);
+    updatingFromB = false;
+  });
+}
+
+function createMeasureOverlay() {
+  const container = document.createElement('div');
+  container.className = 'measure-overlay';
+  container.style.display = 'none';
+
+  const rect = document.createElement('div');
+  rect.className = 'measure-rect';
+
+  const lineX = document.createElement('div');
+  lineX.className = 'measure-line-x';
+
+  const lineY = document.createElement('div');
+  lineY.className = 'measure-line-y';
+
+  const label = document.createElement('div');
+  label.className = 'measure-label';
+
+  container.append(rect, lineX, lineY, label);
+  return { container, rect, lineX, lineY, label };
 }
 
 function toggleMeasure() {
@@ -564,7 +522,7 @@ function renderMeasurement() {
   const deltaTime = formatDeltaTime(startTime, endTime);
   const labelLines = [
     `dP: ${deltaPrice.toFixed(3)} (${deltaPct.toFixed(2)}%)`,
-    `Bars: ${bars ?? '—'}`,
+    `Bars: ${bars ?? '-'}`,
     `Time: ${deltaTime}`,
   ];
 
@@ -625,110 +583,6 @@ async function bootstrap() {
   }
 }
 
-function sanitizePeriod(value) {
-  if (!Number.isFinite(value) || value < 1) {
-    return null;
-  }
-
-  return Math.floor(value);
-}
-
-function sanitizeWindow(value) {
-  if (!Number.isFinite(value) || value < 10) {
-    return null;
-  }
-
-  return Math.floor(value);
-}
-
-function formatPrice(value) {
-  return Number(value).toFixed(2);
-}
-
-function formatProfit(value) {
-  if (!Number.isFinite(value)) {
-    return '—';
-  }
-  return value.toFixed(2);
-}
-
-function toggleControls(disabled) {
-  smaInput.disabled = disabled;
-  hvInput.disabled = disabled;
-  windowInput.disabled = disabled;
-  measureToggleBtn.disabled = disabled;
-}
-
-function setStatus(text, isError = false) {
-  statusEl.textContent = text;
-  statusEl.classList.toggle('error', Boolean(isError));
-}
-
-function resizeCharts() {
-  priceChart.applyOptions({
-    width: priceChartEl.clientWidth,
-    height: priceChartEl.clientHeight,
-  });
-
-  hvChart.applyOptions({
-    width: hvChartEl.clientWidth,
-    height: hvChartEl.clientHeight,
-  });
-
-  indicatorChart.applyOptions({
-    width: indicatorChartEl.clientWidth,
-    height: indicatorChartEl.clientHeight,
-  });
-}
-
-function linkTimeScales(chartA, chartB) {
-  let updatingFromA = false;
-  let updatingFromB = false;
-
-  chartA.timeScale().subscribeVisibleLogicalRangeChange((range) => {
-    if (!range || updatingFromB) {
-      return;
-    }
-    updatingFromA = true;
-    chartB.timeScale().setVisibleLogicalRange(range);
-    updatingFromA = false;
-  });
-
-  chartB.timeScale().subscribeVisibleLogicalRangeChange((range) => {
-    if (!range || updatingFromA) {
-      return;
-    }
-    updatingFromB = true;
-    chartA.timeScale().setVisibleLogicalRange(range);
-    updatingFromB = false;
-  });
-}
-
-function createMeasureOverlay() {
-  const container = document.createElement('div');
-  container.className = 'measure-overlay';
-  container.style.display = 'none';
-
-  const rect = document.createElement('div');
-  rect.className = 'measure-rect';
-
-  const lineX = document.createElement('div');
-  lineX.className = 'measure-line-x';
-
-  const lineY = document.createElement('div');
-  lineY.className = 'measure-line-y';
-
-  const label = document.createElement('div');
-  label.className = 'measure-label';
-
-  container.append(rect, lineX, lineY, label);
-  return { container, rect, lineX, lineY, label };
-}
-
-priceChartEl.addEventListener('pointerdown', onPointerDown);
-window.addEventListener('pointermove', onPointerMove);
-window.addEventListener('pointerup', onPointerUp);
-
 measureToggleBtn.addEventListener('click', () => toggleMeasure());
 
 ['change', 'blur'].forEach((evt) => {
@@ -739,14 +593,8 @@ measureToggleBtn.addEventListener('click', () => toggleMeasure());
 
 window.addEventListener('resize', resizeCharts);
 resizeCharts();
+priceChartEl.addEventListener('pointerdown', onPointerDown);
+window.addEventListener('pointermove', onPointerMove);
+window.addEventListener('pointerup', onPointerUp);
 
 bootstrap();
-
-
-
-
-
-
-
-
-

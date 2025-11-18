@@ -1,0 +1,17 @@
+export async function fetchCandles() {
+  const response = await fetch('/api/candles');
+  if (!response.ok) {
+    throw new Error(`API responded with ${response.status}`);
+  }
+  const payload = await response.json();
+  return Array.isArray(payload.candles) ? payload.candles : [];
+}
+
+export async function fetchTrades() {
+  const response = await fetch('/api/trades');
+  if (!response.ok) {
+    throw new Error(`API responded with ${response.status}`);
+  }
+  const payload = await response.json();
+  return Array.isArray(payload.trades) ? payload.trades : [];
+}
