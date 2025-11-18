@@ -230,6 +230,8 @@ function renderTrades(trades) {
   currentTradeIndex = 0;
 
   const markers = trades.flatMap((trade, index) => {
+    const orderTag = formatOrderTag(trade.orderId);
+    const exitTag = formatOrderTag(trade.exitOrderId);
     const exitType = (trade.exitType || '').toUpperCase();
     const exitMeta =
       {
@@ -245,14 +247,16 @@ function renderTrades(trades) {
       trade.profit != null && Number.isFinite(trade.profit)
         ? `${trade.profit >= 0 ? '+' : ''}${formatProfit(trade.profit)}`
         : '';
-    const exitText = [exitType || '', profitText].filter(Boolean).join(' ');
+    const exitText = [exitType || '', profitText, exitTag]
+      .filter(Boolean)
+      .join(' ');
 
     const entryMarker = {
       time: trade.openTime,
       position: 'belowBar',
       color: '#38bdf8',
       shape: 'arrowUp',
-      text: `Buy ${formatPrice(trade.openPrice)}`,
+      text: `${orderTag} Buy ${formatPrice(trade.openPrice)}`,
       id: `entry-${trade.id ?? index}`,
     };
 
@@ -569,6 +573,11 @@ function formatDeltaTime(startTime, endTime) {
   parts.push(`${minutes}m`);
 
   return parts.join(' ');
+}
+
+function formatOrderTag(id) {
+  if (!id || typeof id !== 'string') return '';
+  return id.slice(0, 2).toUpperCase();
 }
 
 async function bootstrap() {

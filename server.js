@@ -309,6 +309,8 @@ function parseOrdersV2(lines, header) {
       level: order.level || exit.level || null,
       profit,
       exitType: exit.type.toUpperCase(),
+      orderId: order.id,
+      exitOrderId: exit.id,
     });
   });
 
