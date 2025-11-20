@@ -270,47 +270,66 @@ function parseOrdersV2(lines, header) {
         size: Number.isFinite(size) ? size : null,
         level,
         time,
+        closed: false,
       };
     })
-    .filter(Boolean);
+    .filter(Boolean)
+    .sort((a, b) => a.time - b.time);
 
-  const byParent = new Map();
-  orders.forEach((o) => {
-    if (!o.parentId) return;
-    if (!byParent.has(o.parentId)) byParent.set(o.parentId, []);
-    byParent.get(o.parentId).push(o);
-  });
+  const openById = new Map();
+  const openQueue = [];
 
   const trades = [];
 
   orders.forEach((order) => {
-    if (order.side !== 'buy') return;
-    const exits = (byParent.get(order.id) || []).filter((child) =>
-      ['take profit', 'stop loss'].includes(child.type),
-    );
-    if (!exits.length) return;
+    if (order.side === 'buy') {
+      openById.set(order.id, order);
+      openQueue.push(order);
+      return;
+    }
 
-    exits.sort((a, b) => a.time - b.time);
-    const exit = exits[0];
+    if (order.side !== 'sell') {
+      return;
+    }
+
+    let entry = null;
+
+    if (order.parentId && openById.has(order.parentId)) {
+      entry = openById.get(order.parentId);
+    } else {
+      entry = openQueue.find((candidate) => candidate && !candidate.closed);
+    }
+
+    if (!entry) {
+      console.warn(
+        `[OrdersV2] Sell ${order.id} at ${order.time} without matching buy`,
+      );
+      return;
+    }
+
+    entry.closed = true;
+    openById.delete(entry.id);
 
     const size =
-      Number.isFinite(order.size) && order.size > 0 ? order.size : exit.size;
+      Number.isFinite(order.size) && order.size > 0
+        ? order.size
+        : entry.size;
     const profit = Number.isFinite(size)
-      ? (exit.price - order.price) * size
-      : exit.price - order.price;
+      ? (order.price - entry.price) * size
+      : order.price - entry.price;
 
     trades.push({
       id: trades.length,
       size: size ?? 0,
-      openPrice: order.price,
-      closePrice: exit.price,
-      openTime: order.time,
-      closeTime: exit.time,
-      level: order.level || exit.level || null,
+      openPrice: entry.price,
+      closePrice: order.price,
+      openTime: entry.time,
+      closeTime: order.time,
+      level: entry.level || order.level || null,
       profit,
-      exitType: exit.type.toUpperCase(),
-      orderId: order.id,
-      exitOrderId: exit.id,
+      exitType: (order.type || 'orders_v2').toUpperCase(),
+      orderId: entry.id,
+      exitOrderId: order.id,
     });
   });
 
