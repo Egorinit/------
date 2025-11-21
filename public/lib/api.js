@@ -15,3 +15,12 @@ export async function fetchTrades() {
   const payload = await response.json();
   return Array.isArray(payload.trades) ? payload.trades : [];
 }
+
+export async function fetchIndicators() {
+  const response = await fetch('/api/indicators');
+  if (!response.ok) {
+    throw new Error(`API responded with ${response.status}`);
+  }
+  const payload = await response.json();
+  return Array.isArray(payload.indicators) ? payload.indicators : [];
+}

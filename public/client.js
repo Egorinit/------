@@ -1,9 +1,5 @@
-import { fetchCandles, fetchTrades } from './lib/api.js';
-import { calculateIndicators } from './lib/indicators.js';
+import { fetchCandles, fetchTrades, fetchIndicators } from './lib/api.js';
 
-const smaInput = document.getElementById('sma-input');
-const hvInput = document.getElementById('hv-input');
-const windowInput = document.getElementById('window-input');
 const measureToggleBtn = document.getElementById('measure-toggle');
 const prevTradeBtn = document.getElementById('prev-trade');
 const nextTradeBtn = document.getElementById('next-trade');
@@ -11,8 +7,9 @@ const gotoDateInput = document.getElementById('goto-date');
 const gotoDateBtn = document.getElementById('goto-date-btn');
 const statusEl = document.getElementById('status');
 const priceChartEl = document.getElementById('price-chart');
-const hvChartEl = document.getElementById('hv-chart');
-const indicatorChartEl = document.getElementById('indicator-chart');
+const oscContainerEl = document.getElementById('oscillator-charts');
+const indicatorToggleBtn = document.getElementById('indicator-toggle');
+const indicatorListEl = document.getElementById('indicator-list');
 
 const baseChartOptions = {
   layout: {
@@ -62,42 +59,6 @@ const priceChart = LightweightCharts.createChart(priceChartEl, {
   },
 });
 
-const indicatorChart = LightweightCharts.createChart(indicatorChartEl, {
-  ...baseChartOptions,
-  timeScale: {
-    ...baseTimeScale,
-    visible: true,
-    tickMarkFormatter: formatTimeLabel,
-  },
-  rightPriceScale: {
-    borderVisible: false,
-    visible: true,
-    textColor: '#f8fafc',
-  },
-  leftPriceScale: {
-    borderVisible: false,
-    visible: false,
-  },
-});
-
-const hvChart = LightweightCharts.createChart(hvChartEl, {
-  ...baseChartOptions,
-  timeScale: {
-    ...baseTimeScale,
-    visible: true,
-    tickMarkFormatter: formatTimeLabel,
-  },
-  rightPriceScale: {
-    borderVisible: false,
-    visible: true,
-    textColor: '#f8fafc',
-  },
-  leftPriceScale: {
-    borderVisible: false,
-    visible: false,
-  },
-});
-
 const candleSeries = priceChart.addCandlestickSeries({
   upColor: '#22d3ee',
   downColor: '#ef4444',
@@ -106,104 +67,20 @@ const candleSeries = priceChart.addCandlestickSeries({
   borderVisible: false,
 });
 
-const smaSeries = priceChart.addLineSeries({
-  color: '#facc15',
-  lineWidth: 2,
-  priceLineVisible: false,
-  lastValueVisible: true,
-  crosshairMarkerVisible: false,
-});
-
-const indicatorSeries = indicatorChart.addLineSeries({
-  color: '#f43f5e',
-  lineWidth: 2,
-  priceLineVisible: false,
-  lastValueVisible: true,
-  priceFormat: {
-    type: 'custom',
-    minMove: 0.01,
-    formatter: (value) => value.toFixed(2),
-  },
-});
-
-indicatorSeries.createPriceLine({
-  price: 0,
-  color: '#64748b',
-  lineWidth: 1,
-  lineStyle: LightweightCharts.LineStyle.Dotted,
-  axisLabelVisible: true,
-  title: '0σ',
-});
-
-[3, 4].forEach((level) => {
-  indicatorSeries.createPriceLine({
-    price: level,
-    color: level === 3 ? '#fbbf24' : '#f87171',
-    lineWidth: 1,
-    lineStyle: LightweightCharts.LineStyle.Dashed,
-    axisLabelVisible: true,
-    title: `${level}σ`,
-  });
-});
-
-const hvSeries = hvChart.addLineSeries({
-  color: '#60a5fa',
-  lineWidth: 2,
-  priceLineVisible: false,
-  lastValueVisible: true,
-  priceFormat: {
-    type: 'custom',
-    minMove: 0.01,
-    formatter: (value) => value.toFixed(2),
-  },
-});
-
-hvSeries.createPriceLine({
-  price: 0,
-  color: '#64748b',
-  lineWidth: 1,
-  lineStyle: LightweightCharts.LineStyle.Dotted,
-  axisLabelVisible: true,
-  title: '0σ',
-});
-
-[3, 4].forEach((level) => {
-  hvSeries.createPriceLine({
-    price: level,
-    color: level === 3 ? '#fbbf24' : '#f87171',
-    lineWidth: 1,
-    lineStyle: LightweightCharts.LineStyle.Dashed,
-    axisLabelVisible: true,
-    title: `${level}σ`,
-  });
-});
-
-linkTimeScales(priceChart, indicatorChart);
-linkTimeScales(priceChart, hvChart);
-linkTimeScales(hvChart, indicatorChart);
-
-const DEFAULT_SMA_PERIOD = 50;
-const DEFAULT_WINDOW = 500;
-const DEFAULT_HV_PERIOD = 50;
-
-let allCandles = [];
-let allTrades = [];
-let currentSmaPeriod =
-  sanitizePeriod(Number(smaInput.value)) || DEFAULT_SMA_PERIOD;
-let currentHvPeriod = sanitizePeriod(Number(hvInput.value)) || DEFAULT_HV_PERIOD;
-let currentWindowSize =
-  sanitizeWindow(Number(windowInput.value)) || DEFAULT_WINDOW;
-let currentTradeIndex = -1;
-
-smaInput.value = currentSmaPeriod;
-hvInput.value = currentHvPeriod;
-windowInput.value = currentWindowSize;
-
 const measurementOverlay = createMeasureOverlay();
 priceChartEl.appendChild(measurementOverlay.container);
 let measureEnabled = false;
 let measureState = null;
 let isDrawing = false;
+
+let allCandles = [];
+let allTrades = [];
+let currentTradeIndex = -1;
+let currentIndicators = [];
+
+// динамические коллекции серий
+const overlaySeries = new Map(); // key: indicatorId:seriesId -> series
+const oscillatorCharts = new Map(); // key: indicatorId -> {chart, series: Map}
 
 function renderCandles(candles) {
   candleSeries.setData(
@@ -217,8 +94,7 @@ function renderCandles(candles) {
   );
 
   priceChart.timeScale().fitContent();
-  hvChart.timeScale().fitContent();
-  indicatorChart.timeScale().fitContent();
+  syncAllOscillatorsRange();
 }
 
 function renderTrades(trades) {
@@ -274,95 +150,204 @@ function renderTrades(trades) {
   candleSeries.setMarkers(markers);
 }
 
-function applySettings() {
-  const period = sanitizePeriod(Number(smaInput.value));
-  if (!period) {
-    setStatus('Enter SMA period (> 0).', true);
-    return;
+function renderIndicatorPayload(indicators) {
+  if (!Array.isArray(indicators) || !indicators.length) {
+    clearOverlays();
+    clearOscillators();
+    currentIndicators = [];
+    renderIndicatorList();
+    return false;
   }
 
-  const hvPeriod = sanitizePeriod(Number(hvInput.value));
-  if (!hvPeriod || hvPeriod < 2) {
-    setStatus('Enter HV period (>= 2).', true);
-    return;
-  }
+  currentIndicators = indicators;
+  const overlays = indicators.filter((item) => item.type === 'overlay');
+  const oscillators = indicators.filter((item) => item.type === 'oscillator');
 
-  const windowSize = sanitizeWindow(Number(windowInput.value));
-  if (!windowSize) {
-    setStatus('Enter Z-score window (min 10).', true);
-    return;
-  }
+  renderOverlays(overlays);
+  renderOscillators(oscillators);
+  renderIndicatorList();
 
-  if (!allCandles.length) {
-    setStatus('No candles loaded.', true);
-    return;
-  }
-
-  if (period > allCandles.length) {
-    setStatus('Not enough candles for that SMA period.', true);
-    return;
-  }
-
-  if (hvPeriod > allCandles.length) {
-    setStatus('Not enough candles for that HV period.', true);
-    return;
-  }
-
-  const { sma, zScore, hvZ } = calculateIndicators(
-    allCandles,
-    period,
-    windowSize,
-    hvPeriod,
-  );
-
-  currentSmaPeriod = period;
-  currentHvPeriod = hvPeriod;
-  currentWindowSize = windowSize;
-  smaInput.value = period;
-  hvInput.value = hvPeriod;
-  windowInput.value = windowSize;
-
-  smaSeries.setData(sma);
-  indicatorSeries.setData(zScore);
-  hvSeries.setData(hvZ);
-  setStatus('');
+  return true;
 }
 
-function sanitizePeriod(value) {
-  if (!Number.isFinite(value) || value < 1) {
-    return null;
-  }
+function renderOverlays(overlays) {
+  // удалить старые серии
+  overlaySeries.forEach((series) => {
+    priceChart.removeSeries(series);
+  });
+  overlaySeries.clear();
 
-  return Math.floor(value);
+  overlays.forEach((indicator, idx) => {
+    if (!Array.isArray(indicator.series)) return;
+    indicator.series.forEach((serie, serieIdx) => {
+      if (!Array.isArray(serie.data)) return;
+      const key = `${indicator.id}:${serie.id ?? serieIdx}`;
+      const series = createSeries(priceChart, serie.kind || 'line', {
+        color: serie.color || defaultOverlayColor(idx, serieIdx),
+        lineWidth: 2,
+      });
+      series.setData(serie.data);
+      overlaySeries.set(key, series);
+    });
+  });
 }
 
-function sanitizeWindow(value) {
-  if (!Number.isFinite(value) || value < 10) {
-    return null;
-  }
+function renderOscillators(oscillators) {
+  // очистка контейнера
+  clearOscillators();
 
-  return Math.floor(value);
+  oscillators.forEach((indicator, idx) => {
+    if (!Array.isArray(indicator.series)) return;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'oscillator-chart';
+    oscContainerEl.appendChild(wrap);
+
+    const chart = LightweightCharts.createChart(wrap, {
+      ...baseChartOptions,
+      timeScale: {
+        ...baseTimeScale,
+        visible: true,
+        tickMarkFormatter: formatTimeLabel,
+      },
+      rightPriceScale: {
+        borderVisible: false,
+        visible: true,
+        textColor: '#f8fafc',
+      },
+      leftPriceScale: {
+        borderVisible: false,
+        visible: false,
+      },
+    });
+
+    linkTimeScales(priceChart, chart);
+    oscillatorCharts.forEach((existing) => linkTimeScales(existing.chart, chart));
+
+    const seriesMap = new Map();
+    indicator.series.forEach((serie, serieIdx) => {
+      if (!Array.isArray(serie.data)) return;
+      const key = `${indicator.id}:${serie.id ?? serieIdx}`;
+      const series = createSeries(chart, serie.kind || 'line', {
+        color: serie.color || defaultOscColor(idx, serieIdx),
+        lineWidth: 2,
+      });
+      series.setData(serie.data);
+      seriesMap.set(key, series);
+    });
+
+    if (Array.isArray(indicator.levels)) {
+      indicator.levels.forEach((level) => {
+        if (typeof level?.value !== 'number') return;
+        chart.addLineSeries({
+          color: 'transparent',
+          priceLineVisible: false,
+          lastValueVisible: false,
+        }).createPriceLine({
+          price: level.value,
+          color: level.color || '#94a3b8',
+          lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: level.title || '',
+        });
+      });
+    }
+
+    oscillatorCharts.set(indicator.id, { chart, series: seriesMap, container: wrap });
+    resizeChart(chart, wrap);
+  });
 }
 
-function formatPrice(value) {
-  return Number(value).toFixed(2);
+function clearOverlays() {
+  overlaySeries.forEach((series) => priceChart.removeSeries(series));
+  overlaySeries.clear();
 }
 
-function formatProfit(value) {
-  if (!Number.isFinite(value)) {
-    return '0.00';
+function clearOscillators() {
+  oscillatorCharts.forEach(({ chart, container }) => {
+    chart.remove();
+    container.remove();
+  });
+  oscillatorCharts.clear();
+}
+
+function createSeries(chart, kind, options = {}) {
+  const normalized = kind.toLowerCase();
+  if (normalized === 'histogram') {
+    return chart.addHistogramSeries(options);
   }
-  return value.toFixed(2);
+  if (normalized === 'area') {
+    return chart.addAreaSeries(options);
+  }
+  return chart.addLineSeries(options);
+}
+
+function defaultOverlayColor(i, j) {
+  const palette = ['#facc15', '#34d399', '#38bdf8', '#a855f7', '#fb7185'];
+  return palette[(i + j) % palette.length];
+}
+
+function defaultOscColor(i, j) {
+  const palette = ['#60a5fa', '#f43f5e', '#22c55e', '#c084fc', '#fb923c'];
+  return palette[(i + j) % palette.length];
+}
+
+function renderIndicatorList() {
+  if (!indicatorListEl) return;
+  indicatorListEl.innerHTML = '';
+
+  if (!currentIndicators.length) {
+    const empty = document.createElement('div');
+    empty.className = 'indicator-item';
+    empty.textContent = 'Индикаторы не загружены.';
+    indicatorListEl.appendChild(empty);
+    return;
+  }
+
+  currentIndicators.forEach((ind) => {
+    const item = document.createElement('div');
+    item.className = 'indicator-item';
+
+    const title = document.createElement('div');
+    title.className = 'indicator-title';
+    title.textContent = ind.name || ind.id;
+
+    const meta = document.createElement('div');
+    meta.className = 'indicator-meta';
+    const seriesCount = Array.isArray(ind.series) ? ind.series.length : 0;
+    meta.textContent = `${ind.type || 'overlay'} · серий: ${seriesCount}`;
+
+    item.appendChild(title);
+    item.appendChild(meta);
+
+    if (ind.description) {
+      const desc = document.createElement('div');
+      desc.className = 'indicator-desc';
+      desc.textContent = ind.description;
+      item.appendChild(desc);
+    }
+
+    indicatorListEl.appendChild(item);
+  });
+}
+
+function toggleIndicatorList() {
+  if (!indicatorListEl) return;
+  if (indicatorListEl.hidden) {
+    renderIndicatorList();
+    indicatorListEl.hidden = false;
+  } else {
+    indicatorListEl.hidden = true;
+  }
 }
 
 function toggleControls(disabled) {
-  smaInput.disabled = disabled;
-  hvInput.disabled = disabled;
-  windowInput.disabled = disabled;
   measureToggleBtn.disabled = disabled;
   prevTradeBtn.disabled = disabled;
   nextTradeBtn.disabled = disabled;
   gotoDateBtn.disabled = disabled;
+  indicatorToggleBtn.disabled = disabled;
 }
 
 function setStatus(text, isError = false) {
@@ -371,19 +356,22 @@ function setStatus(text, isError = false) {
 }
 
 function resizeCharts() {
-  priceChart.applyOptions({
-    width: priceChartEl.clientWidth,
-    height: priceChartEl.clientHeight,
-  });
+  resizeChart(priceChart, priceChartEl);
+  oscillatorCharts.forEach(({ chart, container }) => resizeChart(chart, container));
+}
 
-  hvChart.applyOptions({
-    width: hvChartEl.clientWidth,
-    height: hvChartEl.clientHeight,
+function resizeChart(chart, element) {
+  chart.applyOptions({
+    width: element.clientWidth,
+    height: element.clientHeight || 180,
   });
+}
 
-  indicatorChart.applyOptions({
-    width: indicatorChartEl.clientWidth,
-    height: indicatorChartEl.clientHeight,
+function syncAllOscillatorsRange() {
+  const priceRange = priceChart.timeScale().getVisibleLogicalRange();
+  if (!priceRange) return;
+  oscillatorCharts.forEach(({ chart }) => {
+    chart.timeScale().setVisibleLogicalRange(priceRange);
   });
 }
 
@@ -392,18 +380,14 @@ function linkTimeScales(chartA, chartB) {
   let updatingFromB = false;
 
   chartA.timeScale().subscribeVisibleLogicalRangeChange((range) => {
-    if (!range || updatingFromB) {
-      return;
-    }
+    if (!range || updatingFromB) return;
     updatingFromA = true;
     chartB.timeScale().setVisibleLogicalRange(range);
     updatingFromA = false;
   });
 
   chartB.timeScale().subscribeVisibleLogicalRangeChange((range) => {
-    if (!range || updatingFromA) {
-      return;
-    }
+    if (!range || updatingFromA) return;
     updatingFromB = true;
     chartA.timeScale().setVisibleLogicalRange(range);
     updatingFromB = false;
@@ -459,9 +443,7 @@ function clearMeasurement() {
 }
 
 function onPointerDown(event) {
-  if (!measureEnabled || event.button !== 0) {
-    return;
-  }
+  if (!measureEnabled || event.button !== 0) return;
   event.preventDefault();
   const point = eventToPoint(event);
   measureState = { start: point, end: point };
@@ -470,18 +452,14 @@ function onPointerDown(event) {
 }
 
 function onPointerMove(event) {
-  if (!measureEnabled || !measureState || !isDrawing) {
-    return;
-  }
+  if (!measureEnabled || !measureState || !isDrawing) return;
   const point = eventToPoint(event);
   measureState.end = point;
   renderMeasurement();
 }
 
 function onPointerUp(event) {
-  if (!measureEnabled || event.button !== 0 || !measureState || !isDrawing) {
-    return;
-  }
+  if (!measureEnabled || event.button !== 0 || !measureState || !isDrawing) return;
   const point = eventToPoint(event);
   measureState.end = point;
   isDrawing = false;
@@ -553,11 +531,8 @@ function eventToPoint(event) {
 }
 
 function formatDeltaTime(startTime, endTime) {
-  if (!startTime || !endTime) {
-    return '—';
-  }
-  const startMs =
-    typeof startTime === 'number' ? startTime * 1000 : startTime.getTime();
+  if (!startTime || !endTime) return '-';
+  const startMs = typeof startTime === 'number' ? startTime * 1000 : startTime.getTime();
   const endMs = typeof endTime === 'number' ? endTime * 1000 : endTime.getTime();
   const diffMs = Math.abs(endMs - startMs);
 
@@ -579,34 +554,51 @@ function formatOrderTag(id) {
   return id.slice(0, 2).toUpperCase();
 }
 
+function formatPrice(value) {
+  return Number(value).toFixed(2);
+}
+
+function formatProfit(value) {
+  if (!Number.isFinite(value)) return '0.00';
+  return value.toFixed(2);
+}
+
 async function bootstrap() {
-  setStatus('Loading data...');
+  setStatus('Загрузка данных...');
   toggleControls(true);
 
   try {
-    const [candles, trades] = await Promise.all([
+    const [candles, trades, indicators] = await Promise.all([
       fetchCandles(),
       fetchTrades(),
+      fetchIndicators(),
     ]);
     allCandles = candles;
     allTrades = trades;
     renderCandles(allCandles);
     renderTrades(allTrades);
-    applySettings();
+    const applied = renderIndicatorPayload(indicators);
+    setStatus(applied ? 'Индикаторы из JSON загружены.' : 'Индикаторы не найдены.');
   } catch (error) {
     console.error(error);
-    setStatus('Failed to load data.', true);
+    setStatus('Ошибка загрузки данных.', true);
   } finally {
     toggleControls(false);
   }
 }
 
 measureToggleBtn.addEventListener('click', () => toggleMeasure());
+indicatorToggleBtn.addEventListener('click', () => toggleIndicatorList());
 
-['change', 'blur'].forEach((evt) => {
-  smaInput.addEventListener(evt, () => applySettings());
-  hvInput.addEventListener(evt, () => applySettings());
-  windowInput.addEventListener(evt, () => applySettings());
+window.addEventListener('click', (event) => {
+  if (
+    indicatorListEl.hidden ||
+    indicatorListEl.contains(event.target) ||
+    indicatorToggleBtn.contains(event.target)
+  ) {
+    return;
+  }
+  indicatorListEl.hidden = true;
 });
 
 window.addEventListener('resize', resizeCharts);
@@ -639,7 +631,7 @@ function jumpToDate(input) {
   if (!input || !allCandles.length) return;
   const parsed = Date.parse(input.replace(' ', 'T'));
   if (!Number.isFinite(parsed)) {
-    setStatus('Не получилось разобрать дату.', true);
+    setStatus('Введите дату в формате YYYY-MM-DD HH:MM.', true);
     return;
   }
   const target = Math.floor(parsed / 1000);
@@ -651,7 +643,7 @@ function scrollToTime(targetTime) {
   if (!Number.isFinite(targetTime) || !allCandles.length) return;
   const nearest = findNearestCandleTime(targetTime);
   if (!nearest) return;
-  const look = 60 * 60 * 2; // две минуты по шкале секунд? actually 2h
+  const look = 60 * 60 * 2; // 2 часа окна вокруг точки
   const from = nearest - look;
   const to = nearest + look;
   priceChart.timeScale().setVisibleRange({ from, to });

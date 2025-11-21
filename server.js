@@ -5,6 +5,7 @@ const path = require('path');
 const PORT = process.env.PORT || 3000;
 const DATA_FILE = path.join(__dirname, '1_min_INJUSDT.csv');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const INDICATORS_DIR = path.join(__dirname, 'indicators');
 const TRADE_FILE_PATTERNS = [
   { regex: /^bt_res_.*\.csv$/i, type: 'bt' },
   { regex: /^orders_.*\.csv$/i, type: 'orders' },
@@ -12,6 +13,7 @@ const TRADE_FILE_PATTERNS = [
 
 let cachedCandles = null;
 const cachedTrades = new Map();
+const cachedIndicators = new Map();
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -30,6 +32,10 @@ const server = http.createServer((req, res) => {
 
   if (url.pathname.startsWith('/api/trades')) {
     return handleTradesApi(url, res);
+  }
+
+  if (url.pathname.startsWith('/api/indicators')) {
+    return handleIndicatorsApi(url, res);
   }
 
   return serveStatic(url, res);
@@ -65,6 +71,25 @@ function handleTradesApi(url, res) {
     res.end(
       JSON.stringify({
         error: 'Failed to load trades.',
+        details: error.message,
+      }),
+    );
+  }
+}
+
+function handleIndicatorsApi(url, res) {
+  try {
+    const preferredFile = url.searchParams.get('file');
+    const { indicators, filename } = loadIndicators(preferredFile);
+
+    res.writeHead(200, { 'Content-Type': MIME_TYPES['.json'] });
+    res.end(JSON.stringify({ indicators, file: filename }));
+  } catch (error) {
+    console.error('[API] Failed to load indicators:', error);
+    res.writeHead(500, { 'Content-Type': MIME_TYPES['.json'] });
+    res.end(
+      JSON.stringify({
+        error: 'Failed to load indicators.',
         details: error.message,
       }),
     );
@@ -152,6 +177,38 @@ function loadTrades(preferredFile) {
   cachedTrades.set(cacheKey, { mtimeMs: stats.mtimeMs, data });
 
   return { trades: data, filename };
+}
+
+function loadIndicators(preferredFile) {
+  const resolved = resolveIndicatorFile(preferredFile);
+  if (!resolved) {
+    return { indicators: [], filename: null };
+  }
+
+  const { filename } = resolved;
+  const filePath = path.join(INDICATORS_DIR, filename);
+  const stats = fs.statSync(filePath);
+  const cacheKey = `ind:${filename}`;
+  const cached = cachedIndicators.get(cacheKey);
+
+  if (cached && cached.mtimeMs === stats.mtimeMs) {
+    return { indicators: cached.data, filename };
+  }
+
+  const raw = fs.readFileSync(filePath, 'utf-8');
+  let parsed = null;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    throw new Error(`Invalid JSON in indicators file "${filename}"`);
+  }
+
+  const indicators = Array.isArray(parsed?.indicators)
+    ? parsed.indicators
+    : [];
+
+  cachedIndicators.set(cacheKey, { mtimeMs: stats.mtimeMs, data: indicators });
+  return { indicators, filename };
 }
 
 function parseCsvRow(line) {
@@ -445,6 +502,39 @@ function resolveTradesFile(preferredFile) {
 
   const latest = sorted[0];
   return { filename: latest.name, type: latest.type };
+}
+
+function resolveIndicatorFile(preferredFile) {
+  if (!fs.existsSync(INDICATORS_DIR)) {
+    return null;
+  }
+
+  const entries = fs
+    .readdirSync(INDICATORS_DIR)
+    .filter((name) => name.toLowerCase().endsWith('.json'));
+
+  if (!entries.length) {
+    return null;
+  }
+
+  if (preferredFile) {
+    const normalized = entries.find(
+      (item) => item.toLowerCase() === preferredFile.toLowerCase(),
+    );
+    if (!normalized) {
+      throw new Error(`Indicator file "${preferredFile}" not found.`);
+    }
+    return { filename: normalized };
+  }
+
+  const sorted = entries
+    .map((name) => {
+      const stats = fs.statSync(path.join(INDICATORS_DIR, name));
+      return { name, mtimeMs: stats.mtimeMs };
+    })
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+  return { filename: sorted[0].name };
 }
 
 function parseOrderRow(line, indexes) {
