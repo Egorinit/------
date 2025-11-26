@@ -9,6 +9,7 @@ const INDICATORS_DIR = path.join(__dirname, 'indicators');
 const TRADE_FILE_PATTERNS = [
   { regex: /^bt_res_.*\.csv$/i, type: 'bt' },
   { regex: /^orders_.*\.csv$/i, type: 'orders' },
+  { regex: /^trades_.*\.csv$/i, type: 'trades_csv' },
 ];
 
 let cachedCandles = null;
@@ -80,10 +81,10 @@ function handleTradesApi(url, res) {
 function handleIndicatorsApi(url, res) {
   try {
     const preferredFile = url.searchParams.get('file');
-    const { indicators, filename } = loadIndicators(preferredFile);
+    const { indicators, filenames } = loadIndicators(preferredFile);
 
     res.writeHead(200, { 'Content-Type': MIME_TYPES['.json'] });
-    res.end(JSON.stringify({ indicators, file: filename }));
+    res.end(JSON.stringify({ indicators, files: filenames }));
   } catch (error) {
     console.error('[API] Failed to load indicators:', error);
     res.writeHead(500, { 'Content-Type': MIME_TYPES['.json'] });
@@ -172,7 +173,9 @@ function loadTrades(preferredFile) {
   const data =
     type === 'orders'
       ? parseOrdersToTrades(lines)
-      : parseBacktestTrades(lines);
+      : type === 'trades_csv'
+        ? parseTradesCsv(lines)
+        : parseBacktestTrades(lines);
 
   cachedTrades.set(cacheKey, { mtimeMs: stats.mtimeMs, data });
 
@@ -180,35 +183,42 @@ function loadTrades(preferredFile) {
 }
 
 function loadIndicators(preferredFile) {
-  const resolved = resolveIndicatorFile(preferredFile);
-  if (!resolved) {
-    return { indicators: [], filename: null };
+  const resolved = resolveIndicatorFiles(preferredFile);
+  if (!resolved.length) {
+    return { indicators: [], filenames: [] };
   }
 
-  const { filename } = resolved;
-  const filePath = path.join(INDICATORS_DIR, filename);
-  const stats = fs.statSync(filePath);
-  const cacheKey = `ind:${filename}`;
-  const cached = cachedIndicators.get(cacheKey);
+  const result = [];
+  const usedFiles = [];
 
-  if (cached && cached.mtimeMs === stats.mtimeMs) {
-    return { indicators: cached.data, filename };
-  }
+  resolved.forEach(({ filename, kind }) => {
+    const filePath = path.join(INDICATORS_DIR, filename);
+    const stats = fs.statSync(filePath);
+    const cacheKey = `ind:${filename}`;
+    const cached = cachedIndicators.get(cacheKey);
 
-  const raw = fs.readFileSync(filePath, 'utf-8');
-  let parsed = null;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (error) {
-    throw new Error(`Invalid JSON in indicators file "${filename}"`);
-  }
+    if (cached && cached.mtimeMs === stats.mtimeMs) {
+      result.push(...cached.data);
+      usedFiles.push(filename);
+      return;
+    }
 
-  const indicators = Array.isArray(parsed?.indicators)
-    ? parsed.indicators
-    : [];
+    let indicators = [];
+    if (kind === 'json') {
+      indicators = readIndicatorsJson(filePath, filename);
+    } else if (kind === 'csv') {
+      const parsed = readIndicatorCsv(filePath, filename);
+      if (parsed) {
+        indicators.push(parsed);
+      }
+    }
 
-  cachedIndicators.set(cacheKey, { mtimeMs: stats.mtimeMs, data: indicators });
-  return { indicators, filename };
+    cachedIndicators.set(cacheKey, { mtimeMs: stats.mtimeMs, data: indicators });
+    result.push(...indicators);
+    usedFiles.push(filename);
+  });
+
+  return { indicators: result, filenames: usedFiles };
 }
 
 function parseCsvRow(line) {
@@ -582,4 +592,150 @@ function columnIndexFactory(header) {
     const idx = lookup.get(name.toLowerCase());
     return typeof idx === 'number' ? idx : -1;
   };
+}
+
+function parseTradesCsv(lines) {
+  const trades = [];
+  lines.forEach((line, idx) => {
+    if (!line || line.startsWith('#')) return;
+    const parts = line.split(',').map((p) => p.trim());
+    if (parts.length < 9) return;
+
+    // detect header row
+    if (idx === 0 && parts[0].toLowerCase().includes('entry')) {
+      return;
+    }
+
+    const [
+      entryTime,
+      entryPrice,
+      exitTime,
+      exitPrice,
+      qty,
+      pnl,
+      orderLinkId,
+      reason,
+      exitType,
+    ] = parts;
+
+    const openTime = parseTimestamp(entryTime);
+    const closeTime = parseTimestamp(exitTime);
+    if (!openTime || !closeTime) return;
+
+    trades.push({
+      id: trades.length,
+      size: Number(qty),
+      openPrice: Number(entryPrice),
+      closePrice: Number(exitPrice),
+      openTime,
+      closeTime,
+      profit: Number(pnl),
+      level: reason || null,
+      exitType: exitType || '',
+      orderId: orderLinkId || null,
+    });
+  });
+
+  return trades;
+}
+
+function readIndicatorsJson(filePath, filename) {
+  const raw = fs.readFileSync(filePath, 'utf-8');
+  let parsed = null;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    throw new Error(`Invalid JSON in indicators file "${filename}"`);
+  }
+
+  return Array.isArray(parsed?.indicators) ? parsed.indicators : [];
+}
+
+function readIndicatorCsv(filePath, filename) {
+  const raw = fs.readFileSync(filePath, 'utf-8');
+  const lines = raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const meta = {};
+  const data = [];
+
+  lines.forEach((line) => {
+    if (line.startsWith('#')) {
+      const match = line.slice(1).split(':');
+      if (match.length >= 2) {
+        const key = match[0].trim().toLowerCase();
+        const value = match.slice(1).join(':').trim();
+        meta[key] = value;
+      }
+      return;
+    }
+
+    const parts = line.split(',').map((p) => p.trim());
+    if (parts.length < 2) return;
+    const [timeStr, valueStr] = parts;
+    const time = parseTimestamp(timeStr);
+    if (!time) return;
+    const value = Number(valueStr);
+    if (!Number.isFinite(value)) return;
+    data.push({ time, value });
+  });
+
+  if (!data.length) return null;
+
+  const indicatorId = meta.id || path.basename(filename, path.extname(filename));
+  const name = meta.name || indicatorId;
+  const type = (meta.type || 'overlay').toLowerCase();
+  const color = meta.color || undefined;
+  const description = meta.description || undefined;
+  const kind = meta.kind || 'line';
+  const seriesId = meta.series_id || 'value';
+
+  return {
+    id: indicatorId,
+    name,
+    type,
+    description,
+    series: [
+      {
+        id: seriesId,
+        kind,
+        color,
+        data,
+      },
+    ],
+  };
+}
+
+function resolveIndicatorFiles(preferredFile) {
+  if (!fs.existsSync(INDICATORS_DIR)) {
+    return [];
+  }
+
+  const entries = fs
+    .readdirSync(INDICATORS_DIR)
+    .map((name) => {
+      const ext = path.extname(name).toLowerCase();
+      if (ext === '.json') return { name, kind: 'json' };
+      if (ext === '.csv') return { name, kind: 'csv' };
+      return null;
+    })
+    .filter(Boolean);
+
+  if (!entries.length) {
+    return [];
+  }
+
+  if (preferredFile) {
+    const normalized = entries.find(
+      (item) => item.name.toLowerCase() === preferredFile.toLowerCase(),
+    );
+    if (!normalized) {
+      throw new Error(`Indicator file "${preferredFile}" not found.`);
+    }
+    return [normalized];
+  }
+
+  return entries.sort((a, b) => b.name.localeCompare(a.name));
 }

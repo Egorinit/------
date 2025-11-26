@@ -1,10 +1,16 @@
 """
-Генерация тестовых индикаторов на Python.
+Генерация тестовых индикаторов на Python в формате CSV (по одному файлу на индикатор).
 
-Что делает:
-- Читает свечи из 1_min_INJUSDT.csv.
-- Считает пару SMA (медленная и быстрая) и z-score отклонений.
-- Сохраняет indicators/generated.json — фронт читает его через /api/indicators.
+Формат CSV:
+  # id: sma_fast
+  # name: SMA Fast
+  # type: overlay       (overlay | oscillator)
+  # kind: line          (line | histogram | area)
+  # color: #34d399      (опционально)
+  # description: ...    (опционально)
+  # series_id: value    (опционально, id серии)
+  YYYY-MM-DD HH:MM:SS,value
+  ...
 
 Запуск:
     python indicators/calc_sma_dev.py
@@ -12,7 +18,6 @@
 from __future__ import annotations
 
 import csv
-import json
 import math
 import os
 from datetime import datetime, timezone
@@ -21,7 +26,7 @@ from typing import Dict, List, Optional
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_FILE = ROOT / "1_min_INJUSDT.csv"
-OUTPUT_FILE = ROOT / "indicators" / "generated.json"
+OUTPUT_DIR = ROOT / "indicators"
 
 SMA_SLOW = 50
 SMA_FAST = 21
@@ -134,65 +139,70 @@ def build_payload(candles: List[Dict]):
             return data[:MAX_POINTS]
         return data
 
-    return {
-        "file": DATA_FILE.name,
-        "meta": {"sma_slow": SMA_SLOW, "sma_fast": SMA_FAST, "window": WINDOW},
-        "indicators": [
-            {
-                "id": "sma_slow",
-                "name": "SMA Slow",
-                "type": "overlay",
-                "description": "Медленная SMA по low.",
-                "series": [
-                    {
-                        "id": "sma",
-                        "kind": "line",
-                        "color": "#facc15",
-                        "data": maybe_trim(sma_slow),
-                    },
-                ],
-            },
-            {
-                "id": "sma_fast",
-                "name": "SMA Fast",
-                "type": "overlay",
-                "description": "Быстрая SMA и её сдвинутая копия для наглядности.",
-                "series": [
-                    {
-                        "id": "fast",
-                        "kind": "line",
-                        "color": "#34d399",
-                        "data": maybe_trim(sma_fast),
-                    },
-                    {
-                        "id": "fast_shift",
-                        "kind": "line",
-                        "color": "#38bdf8",
-                        "data": maybe_trim(sma_shifted),
-                    },
-                ],
-            },
-            {
-                "id": "dev_z",
-                "name": "Deviation Z-score",
-                "type": "oscillator",
-                "description": "Z-score процентов отклонения цены от SMA.",
-                "series": [
-                    {
-                        "id": "z",
-                        "kind": "line",
-                        "color": "#f43f5e",
-                        "data": maybe_trim(z_score),
-                    },
-                ],
-                "levels": [
-                    {"value": 0, "title": "0σ", "color": "#94a3b8"},
-                    {"value": 3, "title": "3σ", "color": "#fbbf24"},
-                    {"value": 4, "title": "4σ", "color": "#f87171"},
-                ],
-            },
-        ],
-    }
+    return [
+        {
+            "id": "sma_slow",
+            "name": "SMA Slow",
+            "type": "overlay",
+            "description": "Медленная SMA по low.",
+            "color": "#facc15",
+            "kind": "line",
+            "data": maybe_trim(sma_slow),
+        },
+        {
+            "id": "sma_fast",
+            "name": "SMA Fast",
+            "type": "overlay",
+            "description": "Быстрая SMA и её сдвинутая копия для наглядности.",
+            "color": "#34d399",
+            "kind": "line",
+            "data": maybe_trim(sma_fast),
+        },
+        {
+            "id": "sma_fast_shift",
+            "name": "SMA Fast Shift",
+            "type": "overlay",
+            "description": "Сдвиг SMA Fast на 0.2%",
+            "color": "#38bdf8",
+            "kind": "line",
+            "data": maybe_trim(sma_shifted),
+        },
+        {
+            "id": "dev_z",
+            "name": "Deviation Z-score",
+            "type": "oscillator",
+            "description": "Z-score процентов отклонения цены от SMA.",
+            "color": "#f43f5e",
+            "kind": "line",
+            "data": maybe_trim(z_score),
+        },
+    ]
+
+
+def write_indicator_csv(indicator: Dict):
+    filename = f"{indicator['id']}.csv"
+    path = OUTPUT_DIR / filename
+    lines = [
+        f"# id: {indicator.get('id', '')}",
+        f"# name: {indicator.get('name', '')}",
+        f"# type: {indicator.get('type', 'overlay')}",
+        f"# kind: {indicator.get('kind', 'line')}",
+    ]
+    if indicator.get("color"):
+        lines.append(f"# color: {indicator['color']}")
+    if indicator.get("description"):
+        lines.append(f"# description: {indicator['description']}")
+    lines.append(f"# source: {DATA_FILE.name}")
+    lines.append("# series_id: value")
+
+    for point in indicator["data"]:
+        ts = datetime.fromtimestamp(point["time"], tz=timezone.utc).strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+        lines.append(f"{ts},{point['value']}")
+
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
 
 
 def main():
@@ -200,9 +210,11 @@ def main():
     if not candles:
         raise SystemExit("Не удалось прочитать свечи из 1_min_INJUSDT.csv")
 
-    payload = build_payload(candles)
-    OUTPUT_FILE.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    print(f"Saved {OUTPUT_FILE} (indicators: {len(payload['indicators'])})")
+    indicators = build_payload(candles)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    for indicator in indicators:
+        path = write_indicator_csv(indicator)
+        print(f"Saved {path}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,3 @@
+entry_time,entry_price,exit_time,exit_price,qty,pnl,orderLinkID,Reason,exitType
+2025-09-29 00:10:00,9.80,2025-09-29 02:30:00,9.95,100,15.0,ORD-A1,crossSMA,TP
+2025-09-29 03:00:00,9.90,2025-09-29 04:15:00,9.75,150,-22.5,ORD-B2,vol_break,SL
