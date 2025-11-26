@@ -737,5 +737,10 @@ function resolveIndicatorFiles(preferredFile) {
     return [normalized];
   }
 
-  return entries.sort((a, b) => b.name.localeCompare(a.name));
+  return entries
+    .map((item) => {
+      const stats = fs.statSync(path.join(INDICATORS_DIR, item.name));
+      return { ...item, mtimeMs: stats.mtimeMs };
+    })
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
