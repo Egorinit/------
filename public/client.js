@@ -370,6 +370,7 @@ function setStatus(text, isError = false) {
 
 function resizeCharts() {
   applyRatioHeights();
+  layoutOscillatorHeights();
   resizeChart(priceChart, priceChartEl);
   oscillatorCharts.forEach(({ chart, container }) => resizeChart(chart, container));
 }
@@ -812,4 +813,17 @@ function applyRatioHeights() {
   priceOscRatio = price / (price + osc || 1);
   priceChartEl.style.height = `${price}px`;
   oscContainerEl.style.height = `${osc}px`;
+}
+
+function layoutOscillatorHeights() {
+  if (!oscContainerEl) return;
+  const oscCharts = Array.from(oscContainerEl.querySelectorAll('.oscillator-chart'));
+  if (!oscCharts.length) return;
+  const gap = 10;
+  const totalHeight = oscContainerEl.clientHeight;
+  const available = totalHeight - gap * (oscCharts.length - 1);
+  const perHeight = Math.max(80, available / oscCharts.length);
+  oscCharts.forEach((el) => {
+    el.style.height = `${perHeight}px`;
+  });
 }
