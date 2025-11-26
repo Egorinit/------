@@ -779,11 +779,21 @@ function getWrapperPadding() {
   return top + bottom;
 }
 
+function getWrapperGap() {
+  if (!chartWrapperEl) return 0;
+  const styles = getComputedStyle(chartWrapperEl);
+  const rowGap = parseFloat(styles.rowGap || styles.gap || '0');
+  return Number.isFinite(rowGap) ? rowGap : 0;
+}
+
 function applyRatioHeights() {
   if (!chartWrapperEl || !priceChartEl || !oscContainerEl) return;
   const resizerH = oscResizerEl?.offsetHeight || 0;
   const padding = getWrapperPadding();
-  let available = chartWrapperEl.clientHeight - resizerH - padding;
+  const gap = getWrapperGap();
+  const itemCount = chartWrapperEl.children ? chartWrapperEl.children.length : 3;
+  const totalGap = gap * Math.max(0, itemCount - 1);
+  let available = chartWrapperEl.clientHeight - resizerH - padding - totalGap;
   if (!Number.isFinite(available) || available <= 0) {
     available = Math.max(320, (window.innerHeight || 800) * 0.6);
   }
