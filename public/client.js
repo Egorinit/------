@@ -8,6 +8,10 @@ const gotoDateBtn = document.getElementById('goto-date-btn');
 const statusEl = document.getElementById('status');
 const priceChartEl = document.getElementById('price-chart');
 const oscContainerEl = document.getElementById('oscillator-charts');
+const chartPanelEl = document.getElementById('chart-panel');
+const chartWrapperEl = document.getElementById('chart-wrapper');
+const dragHandleEl = document.getElementById('chart-drag-handle');
+const oscResizerEl = document.getElementById('osc-resizer');
 const indicatorToggleBtn = document.getElementById('indicator-toggle');
 const indicatorListEl = document.getElementById('indicator-list');
 
@@ -77,6 +81,8 @@ let allCandles = [];
 let allTrades = [];
 let currentTradeIndex = -1;
 let currentIndicators = [];
+let dragState = null;
+let oscResizeState = null;
 
 // динамические коллекции серий
 const overlaySeries = new Map(); // key: indicatorId:seriesId -> series
@@ -348,6 +354,12 @@ function toggleControls(disabled) {
   nextTradeBtn.disabled = disabled;
   gotoDateBtn.disabled = disabled;
   indicatorToggleBtn.disabled = disabled;
+  if (dragHandleEl) {
+    dragHandleEl.style.pointerEvents = disabled ? 'none' : 'auto';
+  }
+  if (oscResizerEl) {
+    oscResizerEl.style.pointerEvents = disabled ? 'none' : 'auto';
+  }
 }
 
 function setStatus(text, isError = false) {
@@ -602,6 +614,10 @@ window.addEventListener('click', (event) => {
 });
 
 window.addEventListener('resize', resizeCharts);
+if (chartWrapperEl && typeof ResizeObserver !== 'undefined') {
+  const observer = new ResizeObserver(() => resizeCharts());
+  observer.observe(chartWrapperEl);
+}
 resizeCharts();
 priceChartEl.addEventListener('pointerdown', onPointerDown);
 window.addEventListener('pointermove', onPointerMove);
@@ -610,6 +626,18 @@ window.addEventListener('pointerup', onPointerUp);
 prevTradeBtn.addEventListener('click', () => focusTrade(-1));
 nextTradeBtn.addEventListener('click', () => focusTrade(1));
 gotoDateBtn.addEventListener('click', () => jumpToDate(gotoDateInput.value));
+
+if (dragHandleEl && chartPanelEl) {
+  dragHandleEl.addEventListener('pointerdown', onDragStart);
+  window.addEventListener('pointermove', onDragMove);
+  window.addEventListener('pointerup', onDragEnd);
+}
+
+if (oscResizerEl && chartWrapperEl) {
+  oscResizerEl.addEventListener('pointerdown', onOscResizeStart);
+  window.addEventListener('pointermove', onOscResizeMove);
+  window.addEventListener('pointerup', onOscResizeEnd);
+}
 
 bootstrap();
 
@@ -660,4 +688,82 @@ function findNearestCandleTime(targetTime) {
     }
   }
   return nearest;
+}
+
+function onDragStart(event) {
+  if (!chartPanelEl) return;
+  event.preventDefault();
+  const rect = chartPanelEl.getBoundingClientRect();
+  const currentX = Number(chartPanelEl.dataset.dx || 0);
+  const currentY = Number(chartPanelEl.dataset.dy || 0);
+  dragState = {
+    startX: event.clientX,
+    startY: event.clientY,
+    baseX: currentX,
+    baseY: currentY,
+  };
+  dragHandleEl?.setPointerCapture(event.pointerId);
+}
+
+function onDragMove(event) {
+  if (!dragState || !chartPanelEl) return;
+  const dx = event.clientX - dragState.startX;
+  const dy = event.clientY - dragState.startY;
+  const nextX = dragState.baseX + dx;
+  const nextY = dragState.baseY + dy;
+  chartPanelEl.dataset.dx = String(nextX);
+  chartPanelEl.dataset.dy = String(nextY);
+  chartPanelEl.style.transform = `translate(${nextX}px, ${nextY}px)`;
+}
+
+function onDragEnd(event) {
+  if (dragState && dragHandleEl) {
+    try {
+      dragHandleEl.releasePointerCapture(event.pointerId);
+    } catch (_) {
+      // ignore
+    }
+  }
+  dragState = null;
+}
+
+function onOscResizeStart(event) {
+  if (!chartWrapperEl || !oscContainerEl || !priceChartEl) return;
+  event.preventDefault();
+  const totalHeight = chartWrapperEl.clientHeight;
+  const priceHeight = priceChartEl.clientHeight;
+  const oscHeight = oscContainerEl.clientHeight;
+  oscResizeState = {
+    startY: event.clientY,
+    totalHeight,
+    priceHeight,
+    oscHeight,
+  };
+  oscResizerEl?.setPointerCapture(event.pointerId);
+}
+
+function onOscResizeMove(event) {
+  if (!oscResizeState || !chartWrapperEl || !oscContainerEl || !priceChartEl) return;
+  const dy = event.clientY - oscResizeState.startY;
+  const newPrice = Math.max(200, oscResizeState.priceHeight + dy);
+  const newOsc = Math.max(120, oscResizeState.oscHeight - dy);
+  const total = oscResizeState.totalHeight;
+  if (newPrice + newOsc + 12 > total + 200) {
+    // если слишком большое, ограничиваем
+    return;
+  }
+  priceChartEl.style.height = `${newPrice}px`;
+  oscContainerEl.style.height = `${newOsc}px`;
+  resizeCharts();
+}
+
+function onOscResizeEnd(event) {
+  if (oscResizeState && oscResizerEl) {
+    try {
+      oscResizerEl.releasePointerCapture(event.pointerId);
+    } catch (_) {
+      // ignore
+    }
+  }
+  oscResizeState = null;
 }

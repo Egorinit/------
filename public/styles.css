@@ -15,6 +15,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  position: relative;
 }
 
 .controls {
@@ -123,6 +124,36 @@ main {
   color: #94a3b8;
 }
 
+.chart-panel {
+  position: relative;
+  resize: both;
+  overflow: hidden;
+  min-width: 480px;
+  min-height: 480px;
+  max-width: 100%;
+}
+
+.chart-drag-handle {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.12);
+  color: #cbd5f5;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  z-index: 12;
+  user-select: none;
+  font-size: 16px;
+}
+
+.chart-drag-handle:active {
+  cursor: grabbing;
+}
+
 .chart-wrapper {
   flex: 1;
   min-height: 65vh;
@@ -133,6 +164,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  height: 100%;
 }
 
 #price-chart,
@@ -142,7 +174,7 @@ main {
 
 #price-chart {
   flex: 4;
-  min-height: 360px;
+  min-height: 240px;
   position: relative;
 }
 
@@ -152,6 +184,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-height: 150px;
 }
 
 .oscillator-chart {
@@ -159,6 +192,22 @@ main {
   min-height: 150px;
   background: transparent;
   position: relative;
+}
+
+.osc-resizer {
+  height: 12px;
+  margin: 4px 0;
+  cursor: row-resize;
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.14);
+  position: relative;
+}
+
+.osc-resizer::after {
+  content: '';
+  position: absolute;
+  inset: 4px 40%;
+  border-top: 2px dashed rgba(148, 163, 184, 0.6);
 }
 
 .measure-overlay {

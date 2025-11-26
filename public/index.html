@@ -35,9 +35,13 @@
         <span id="status" aria-live="polite"></span>
       </section>
 
-      <section class="chart-wrapper">
-        <div id="price-chart"></div>
-        <div id="oscillator-charts"></div>
+      <section id="chart-panel" class="chart-panel">
+        <div id="chart-drag-handle" class="chart-drag-handle" title="Переместить панель">⠿</div>
+        <div id="chart-wrapper" class="chart-wrapper">
+          <div id="price-chart"></div>
+          <div id="osc-resizer" class="osc-resizer" title="Потянуть для изменения высоты осцилляторов"></div>
+          <div id="oscillator-charts"></div>
+        </div>
       </section>
     </main>
   </body>
