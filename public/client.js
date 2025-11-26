@@ -817,13 +817,16 @@ function applyRatioHeights() {
 
 function layoutOscillatorHeights() {
   if (!oscContainerEl) return;
-  const oscCharts = Array.from(oscContainerEl.querySelectorAll('.oscillator-chart'));
+  const oscCharts = Array.from(
+    oscContainerEl.querySelectorAll('.oscillator-chart'),
+  );
   if (!oscCharts.length) return;
   const gap = 10;
   const totalHeight = oscContainerEl.clientHeight;
   const available = totalHeight - gap * (oscCharts.length - 1);
-  const perHeight = Math.max(80, available / oscCharts.length);
+  const perHeight = Math.max(100, available / oscCharts.length);
   oscCharts.forEach((el) => {
     el.style.height = `${perHeight}px`;
+    el.style.minHeight = `${perHeight}px`;
   });
 }

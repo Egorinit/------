@@ -189,6 +189,7 @@ main {
   gap: 10px;
   min-height: 150px;
   overflow: hidden;
+  position: relative;
 }
 
 .oscillator-chart {
@@ -196,6 +197,7 @@ main {
   min-height: 80px;
   background: transparent;
   position: relative;
+  overflow: hidden;
 }
 
 .osc-resizer {
