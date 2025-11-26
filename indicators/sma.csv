@@ -1,9 +1,9 @@
-# id: sma_slow
-# name: SMA Slow
+# id: sma
+# name: SMA
 # type: overlay
 # kind: line
 # color: #facc15
-# description: Медленная SMA по low.
+# description: SMA по low, период 50.
 # source: 1_min_INJUSDT.csv
 # series_id: value
 2023-10-13 00:50:00,7.33234

@@ -2,11 +2,11 @@
 Генерация тестовых индикаторов на Python в формате CSV (по одному файлу на индикатор).
 
 Формат CSV:
-  # id: sma_fast
-  # name: SMA Fast
+  # id: sma
+  # name: SMA
   # type: overlay       (overlay | oscillator)
   # kind: line          (line | histogram | area)
-  # color: #34d399      (опционально)
+  # color: #facc15      (опционально)
   # description: ...    (опционально)
   # series_id: value    (опционально, id серии)
   YYYY-MM-DD HH:MM:SS,value
@@ -29,9 +29,9 @@ DATA_FILE = ROOT / "1_min_INJUSDT.csv"
 OUTPUT_DIR = ROOT / "indicators"
 
 SMA_SLOW = 50
-SMA_FAST = 21
 WINDOW = 500
 MAX_POINTS = int(os.getenv("MAX_POINTS") or 0)  # 0 = без ограничения
+REMOVE_OLD = True
 
 
 def read_candles(path: Path) -> List[Dict]:
@@ -131,8 +131,6 @@ def calc_sma(candles: List[Dict], period: int) -> List[Dict]:
 
 def build_payload(candles: List[Dict]):
     sma_slow, z_score = calc_sma_and_z(candles, SMA_SLOW, WINDOW)
-    sma_fast = calc_sma(candles, SMA_FAST)
-    sma_shifted = [{"time": p["time"], "value": p["value"] * 1.002} for p in sma_fast]
 
     def maybe_trim(data: List[Dict]):
         if MAX_POINTS and len(data) > MAX_POINTS:
@@ -141,31 +139,14 @@ def build_payload(candles: List[Dict]):
 
     return [
         {
-            "id": "sma_slow",
-            "name": "SMA Slow",
+            "id": "sma",
+            "name": "SMA",
             "type": "overlay",
-            "description": "Медленная SMA по low.",
+            "description": "SMA по low, период 50.",
             "color": "#facc15",
             "kind": "line",
+            "filename": "sma.csv",
             "data": maybe_trim(sma_slow),
-        },
-        {
-            "id": "sma_fast",
-            "name": "SMA Fast",
-            "type": "overlay",
-            "description": "Быстрая SMA и её сдвинутая копия для наглядности.",
-            "color": "#34d399",
-            "kind": "line",
-            "data": maybe_trim(sma_fast),
-        },
-        {
-            "id": "sma_fast_shift",
-            "name": "SMA Fast Shift",
-            "type": "overlay",
-            "description": "Сдвиг SMA Fast на 0.2%",
-            "color": "#38bdf8",
-            "kind": "line",
-            "data": maybe_trim(sma_shifted),
         },
         {
             "id": "dev_z",
@@ -174,13 +155,14 @@ def build_payload(candles: List[Dict]):
             "description": "Z-score процентов отклонения цены от SMA.",
             "color": "#f43f5e",
             "kind": "line",
+            "filename": "dev_z.csv",
             "data": maybe_trim(z_score),
         },
     ]
 
 
 def write_indicator_csv(indicator: Dict):
-    filename = f"{indicator['id']}.csv"
+    filename = indicator.get("filename") or f"{indicator['id']}.csv"
     path = OUTPUT_DIR / filename
     lines = [
         f"# id: {indicator.get('id', '')}",
@@ -205,7 +187,30 @@ def write_indicator_csv(indicator: Dict):
     return path
 
 
+def cleanup_old_outputs():
+    targets = [
+      "sma_slow.csv",
+      "sma_fast.csv",
+      "sma_fast_shift.csv",
+      "dev_z.csv",
+      "test_sma.csv",
+      "test_dev.csv",
+      "generated.json",
+      "sma.csv",
+    ]
+    for name in targets:
+        file_path = OUTPUT_DIR / name
+        if file_path.exists():
+            try:
+                file_path.unlink()
+            except OSError:
+                pass
+
+
 def main():
+    if REMOVE_OLD:
+        cleanup_old_outputs()
+
     candles = read_candles(DATA_FILE)
     if not candles:
         raise SystemExit("Не удалось прочитать свечи из 1_min_INJUSDT.csv")

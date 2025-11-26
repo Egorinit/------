@@ -191,15 +191,15 @@ function loadIndicators(preferredFile) {
   const result = [];
   const usedFiles = [];
 
-  resolved.forEach(({ filename, kind }) => {
-    const filePath = path.join(INDICATORS_DIR, filename);
+  resolved.forEach(({ name, kind }) => {
+    const filePath = path.join(INDICATORS_DIR, name);
     const stats = fs.statSync(filePath);
-    const cacheKey = `ind:${filename}`;
+    const cacheKey = `ind:${name}`;
     const cached = cachedIndicators.get(cacheKey);
 
     if (cached && cached.mtimeMs === stats.mtimeMs) {
       result.push(...cached.data);
-      usedFiles.push(filename);
+      usedFiles.push(name);
       return;
     }
 
@@ -215,7 +215,7 @@ function loadIndicators(preferredFile) {
 
     cachedIndicators.set(cacheKey, { mtimeMs: stats.mtimeMs, data: indicators });
     result.push(...indicators);
-    usedFiles.push(filename);
+    usedFiles.push(name);
   });
 
   return { indicators: result, filenames: usedFiles };
