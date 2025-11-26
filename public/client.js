@@ -732,12 +732,14 @@ function onDragEnd(event) {
 function onOscResizeStart(event) {
   if (!chartWrapperEl || !oscContainerEl || !priceChartEl) return;
   event.preventDefault();
-  const totalHeight = chartWrapperEl.clientHeight;
+  const resizerH = oscResizerEl?.offsetHeight || 0;
+  const padding = getWrapperPadding();
+  const available = chartWrapperEl.clientHeight - resizerH - padding;
   const priceHeight = priceChartEl.clientHeight;
   const oscHeight = oscContainerEl.clientHeight;
   oscResizeState = {
     startY: event.clientY,
-    totalHeight,
+    available,
     priceHeight,
     oscHeight,
   };
@@ -749,10 +751,8 @@ function onOscResizeMove(event) {
   const dy = event.clientY - oscResizeState.startY;
   const minPrice = 200;
   const minOsc = 120;
-  const currentPrice = priceChartEl.clientHeight;
-  const currentOsc = oscContainerEl.clientHeight;
-  const total = Math.max(minPrice + minOsc, currentPrice + currentOsc);
-  let newPrice = currentPrice + dy;
+  const total = Math.max(minPrice + minOsc, oscResizeState.available);
+  let newPrice = oscResizeState.priceHeight + dy;
   newPrice = Math.max(minPrice, Math.min(newPrice, total - minOsc));
   priceOscRatio = Math.min(0.9, Math.max(0.1, newPrice / total));
   applyRatioHeights();
@@ -782,8 +782,10 @@ function applyRatioHeights() {
   if (!chartWrapperEl || !priceChartEl || !oscContainerEl) return;
   const resizerH = oscResizerEl?.offsetHeight || 0;
   const padding = getWrapperPadding();
-  const available = chartWrapperEl.clientHeight - resizerH - padding;
-  if (!Number.isFinite(available) || available <= 0) return;
+  let available = chartWrapperEl.clientHeight - resizerH - padding;
+  if (!Number.isFinite(available) || available <= 0) {
+    available = Math.max(320, (window.innerHeight || 800) * 0.6);
+  }
   const minPrice = 200;
   const minOsc = 120;
 
