@@ -83,6 +83,7 @@ let currentTradeIndex = -1;
 let currentIndicators = [];
 let dragState = null;
 let oscResizeState = null;
+let priceOscRatio = 0.7; // доля высоты цены относительно суммы (без разделителя)
 
 // динамические коллекции серий
 const overlaySeries = new Map(); // key: indicatorId:seriesId -> series
@@ -368,6 +369,7 @@ function setStatus(text, isError = false) {
 }
 
 function resizeCharts() {
+  applyRatioHeights();
   resizeChart(priceChart, priceChartEl);
   oscillatorCharts.forEach(({ chart, container }) => resizeChart(chart, container));
 }
@@ -745,15 +747,15 @@ function onOscResizeStart(event) {
 function onOscResizeMove(event) {
   if (!oscResizeState || !chartWrapperEl || !oscContainerEl || !priceChartEl) return;
   const dy = event.clientY - oscResizeState.startY;
-  const newPrice = Math.max(200, oscResizeState.priceHeight + dy);
-  const newOsc = Math.max(120, oscResizeState.oscHeight - dy);
-  const total = oscResizeState.totalHeight;
-  if (newPrice + newOsc + 12 > total + 200) {
-    // если слишком большое, ограничиваем
-    return;
-  }
-  priceChartEl.style.height = `${newPrice}px`;
-  oscContainerEl.style.height = `${newOsc}px`;
+  const minPrice = 200;
+  const minOsc = 120;
+  const currentPrice = priceChartEl.clientHeight;
+  const currentOsc = oscContainerEl.clientHeight;
+  const total = Math.max(minPrice + minOsc, currentPrice + currentOsc);
+  let newPrice = currentPrice + dy;
+  newPrice = Math.max(minPrice, Math.min(newPrice, total - minOsc));
+  priceOscRatio = Math.min(0.9, Math.max(0.1, newPrice / total));
+  applyRatioHeights();
   resizeCharts();
 }
 
@@ -766,4 +768,34 @@ function onOscResizeEnd(event) {
     }
   }
   oscResizeState = null;
+}
+
+function getWrapperPadding() {
+  if (!chartWrapperEl) return 0;
+  const styles = getComputedStyle(chartWrapperEl);
+  const top = parseFloat(styles.paddingTop || '0');
+  const bottom = parseFloat(styles.paddingBottom || '0');
+  return top + bottom;
+}
+
+function applyRatioHeights() {
+  if (!chartWrapperEl || !priceChartEl || !oscContainerEl) return;
+  const resizerH = oscResizerEl?.offsetHeight || 0;
+  const padding = getWrapperPadding();
+  const available = chartWrapperEl.clientHeight - resizerH - padding;
+  if (!Number.isFinite(available) || available <= 0) return;
+  const minPrice = 200;
+  const minOsc = 120;
+
+  let price = available * priceOscRatio;
+  price = Math.max(minPrice, Math.min(price, available - minOsc));
+  let osc = available - price;
+  if (osc < minOsc) {
+    osc = minOsc;
+    price = available - osc;
+  }
+
+  priceOscRatio = price / (price + osc);
+  priceChartEl.style.height = `${price}px`;
+  oscContainerEl.style.height = `${osc}px`;
 }
