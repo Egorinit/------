@@ -790,14 +790,26 @@ function applyRatioHeights() {
   const minOsc = 120;
 
   let price = available * priceOscRatio;
-  price = Math.max(minPrice, Math.min(price, available - minOsc));
   let osc = available - price;
+
+  if (price < minPrice) {
+    price = minPrice;
+    osc = available - price;
+  }
   if (osc < minOsc) {
     osc = minOsc;
     price = available - osc;
   }
 
-  priceOscRatio = price / (price + osc);
+  // если после ограничений сумма больше доступной, пропорционально ужимаем
+  const sum = price + osc;
+  if (sum > available && sum > 0) {
+    const scale = available / sum;
+    price *= scale;
+    osc *= scale;
+  }
+
+  priceOscRatio = price / (price + osc || 1);
   priceChartEl.style.height = `${price}px`;
   oscContainerEl.style.height = `${osc}px`;
 }

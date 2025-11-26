@@ -188,6 +188,7 @@ main {
   flex-direction: column;
   gap: 10px;
   min-height: 150px;
+  overflow: hidden;
 }
 
 .oscillator-chart {
