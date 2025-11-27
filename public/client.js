@@ -10,10 +10,7 @@ const priceChartEl = document.getElementById('price-chart');
 const chartPanelEl = document.getElementById('chart-panel');
 const chartWrapperEl = document.getElementById('chart-wrapper');
 const dragHandleEl = document.getElementById('chart-drag-handle');
-const oscWindowEl = document.getElementById('osc-window');
-const oscWindowHeaderEl = document.getElementById('osc-window-header');
 const oscContainerEl = document.getElementById('oscillator-charts');
-const oscWindowResizerEl = document.getElementById('osc-window-resizer');
 const indicatorToggleBtn = document.getElementById('indicator-toggle');
 const indicatorListEl = document.getElementById('indicator-list');
 
@@ -84,8 +81,6 @@ let allTrades = [];
 let currentTradeIndex = -1;
 let currentIndicators = [];
 let dragState = null;
-let oscWindowDrag = null;
-let oscWindowResize = null;
 
 // динамические коллекции серий
 const overlaySeries = new Map(); // key: indicatorId:seriesId -> series
@@ -360,12 +355,6 @@ function toggleControls(disabled) {
   if (dragHandleEl) {
     dragHandleEl.style.pointerEvents = disabled ? 'none' : 'auto';
   }
-  if (oscWindowHeaderEl) {
-    oscWindowHeaderEl.style.pointerEvents = disabled ? 'none' : 'auto';
-  }
-  if (oscWindowResizerEl) {
-    oscWindowResizerEl.style.pointerEvents = disabled ? 'none' : 'auto';
-  }
 }
 
 function setStatus(text, isError = false) {
@@ -625,10 +614,6 @@ if (chartWrapperEl && typeof ResizeObserver !== 'undefined') {
   const observer = new ResizeObserver(() => resizeCharts());
   observer.observe(chartWrapperEl);
 }
-if (oscWindowEl && typeof ResizeObserver !== 'undefined') {
-  const observer = new ResizeObserver(() => resizeCharts());
-  observer.observe(oscWindowEl);
-}
 resizeCharts();
 priceChartEl.addEventListener('pointerdown', onPointerDown);
 window.addEventListener('pointermove', onPointerMove);
@@ -642,18 +627,6 @@ if (dragHandleEl && chartPanelEl) {
   dragHandleEl.addEventListener('pointerdown', onDragStart);
   window.addEventListener('pointermove', onDragMove);
   window.addEventListener('pointerup', onDragEnd);
-}
-
-if (oscWindowHeaderEl && oscWindowEl) {
-  oscWindowHeaderEl.addEventListener('pointerdown', onOscWindowDragStart);
-  window.addEventListener('pointermove', onOscWindowDragMove);
-  window.addEventListener('pointerup', onOscWindowDragEnd);
-}
-
-if (oscWindowResizerEl && oscWindowEl) {
-  oscWindowResizerEl.addEventListener('pointerdown', onOscWindowResizeStart);
-  window.addEventListener('pointermove', onOscWindowResizeMove);
-  window.addEventListener('pointerup', onOscWindowResizeEnd);
 }
 
 bootstrap();
@@ -744,87 +717,8 @@ function onDragEnd(event) {
   dragState = null;
 }
 
-function onOscWindowDragStart(event) {
-  if (!oscWindowEl) return;
-  event.preventDefault();
-  const rect = oscWindowEl.getBoundingClientRect();
-  const currentX = Number(oscWindowEl.dataset.dx || 0);
-  const currentY = Number(oscWindowEl.dataset.dy || 0);
-  oscWindowDrag = {
-    startX: event.clientX,
-    startY: event.clientY,
-    baseX: currentX,
-    baseY: currentY,
-    width: rect.width,
-    height: rect.height,
-  };
-  oscWindowHeaderEl?.setPointerCapture(event.pointerId);
-}
-
-function onOscWindowDragMove(event) {
-  if (!oscWindowDrag || !oscWindowEl) return;
-  const dx = event.clientX - oscWindowDrag.startX;
-  const dy = event.clientY - oscWindowDrag.startY;
-  const nextX = oscWindowDrag.baseX + dx;
-  const nextY = oscWindowDrag.baseY + dy;
-  oscWindowEl.dataset.dx = String(nextX);
-  oscWindowEl.dataset.dy = String(nextY);
-  oscWindowEl.style.transform = `translate(${nextX}px, ${nextY}px)`;
-}
-
-function onOscWindowDragEnd(event) {
-  if (oscWindowDrag && oscWindowHeaderEl) {
-    try {
-      oscWindowHeaderEl.releasePointerCapture(event.pointerId);
-    } catch (_) {
-      // ignore
-    }
-  }
-  oscWindowDrag = null;
-}
-
-function onOscWindowResizeStart(event) {
-  if (!oscWindowEl) return;
-  event.preventDefault();
-  const rect = oscWindowEl.getBoundingClientRect();
-  const currentX = Number(oscWindowEl.dataset.dx || 0);
-  const currentY = Number(oscWindowEl.dataset.dy || 0);
-  oscWindowResize = {
-    startX: event.clientX,
-    startY: event.clientY,
-    width: rect.width,
-    height: rect.height,
-    baseX: currentX,
-    baseY: currentY,
-  };
-  oscWindowResizerEl?.setPointerCapture(event.pointerId);
-}
-
-function onOscWindowResizeMove(event) {
-  if (!oscWindowResize || !oscWindowEl) return;
-  const dx = event.clientX - oscWindowResize.startX;
-  const dy = event.clientY - oscWindowResize.startY;
-  const newW = Math.max(400, oscWindowResize.width + dx);
-  const newH = Math.max(180, oscWindowResize.height + dy);
-  oscWindowEl.style.width = `${newW}px`;
-  oscWindowEl.style.height = `${newH}px`;
-  layoutOscillatorHeights();
-  resizeCharts();
-}
-
-function onOscWindowResizeEnd(event) {
-  if (oscWindowResize && oscWindowResizerEl) {
-    try {
-      oscWindowResizerEl.releasePointerCapture(event.pointerId);
-    } catch (_) {
-      // ignore
-    }
-  }
-  oscWindowResize = null;
-}
-
 function layoutOscillatorHeights() {
-  if (!oscContainerEl || !oscWindowEl) return;
+  if (!oscContainerEl) return;
   const oscCharts = Array.from(
     oscContainerEl.querySelectorAll('.oscillator-chart'),
   );
@@ -836,11 +730,8 @@ function layoutOscillatorHeights() {
     getComputedStyle(oscContainerEl).paddingBottom || '0',
   );
   const gap = 10;
-  const totalHeight = oscWindowEl.clientHeight;
-  const headerH = oscWindowHeaderEl?.offsetHeight || 0;
-  const resizerH = oscWindowResizerEl?.offsetHeight || 0;
-  const available =
-    totalHeight - headerH - resizerH - paddingTop - paddingBottom;
+  const totalHeight = oscContainerEl.clientHeight;
+  const available = totalHeight - paddingTop - paddingBottom;
   const contentHeight = available - gap * (oscCharts.length - 1);
   const perHeight = Math.max(120, contentHeight / oscCharts.length);
   oscCharts.forEach((el) => {
