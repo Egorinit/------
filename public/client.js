@@ -83,7 +83,6 @@ let currentTradeIndex = -1;
 let currentIndicators = [];
 let dragState = null;
 let syncingWidth = false;
-let syncingWidth = false;
 
 // динамические коллекции серий
 const overlaySeries = new Map(); // key: indicatorId:seriesId -> series
