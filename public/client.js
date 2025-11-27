@@ -12,7 +12,6 @@ const chartWrapperEl = document.getElementById('chart-wrapper');
 const dragHandleEl = document.getElementById('chart-drag-handle');
 const oscContainerEl = document.getElementById('oscillator-charts');
 const oscPanelEl = document.getElementById('osc-panel');
-const oscPanelEl = document.getElementById('osc-panel');
 const indicatorToggleBtn = document.getElementById('indicator-toggle');
 const indicatorListEl = document.getElementById('indicator-list');
 
