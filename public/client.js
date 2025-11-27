@@ -7,11 +7,13 @@ const gotoDateInput = document.getElementById('goto-date');
 const gotoDateBtn = document.getElementById('goto-date-btn');
 const statusEl = document.getElementById('status');
 const priceChartEl = document.getElementById('price-chart');
-const oscContainerEl = document.getElementById('oscillator-charts');
 const chartPanelEl = document.getElementById('chart-panel');
 const chartWrapperEl = document.getElementById('chart-wrapper');
 const dragHandleEl = document.getElementById('chart-drag-handle');
-const oscResizerEl = document.getElementById('osc-resizer');
+const oscWindowEl = document.getElementById('osc-window');
+const oscWindowHeaderEl = document.getElementById('osc-window-header');
+const oscContainerEl = document.getElementById('oscillator-charts');
+const oscWindowResizerEl = document.getElementById('osc-window-resizer');
 const indicatorToggleBtn = document.getElementById('indicator-toggle');
 const indicatorListEl = document.getElementById('indicator-list');
 
@@ -82,8 +84,8 @@ let allTrades = [];
 let currentTradeIndex = -1;
 let currentIndicators = [];
 let dragState = null;
-let oscResizeState = null;
-let priceOscRatio = 0.7; // доля высоты цены относительно суммы (без разделителя)
+let oscWindowDrag = null;
+let oscWindowResize = null;
 
 // динамические коллекции серий
 const overlaySeries = new Map(); // key: indicatorId:seriesId -> series
@@ -358,8 +360,11 @@ function toggleControls(disabled) {
   if (dragHandleEl) {
     dragHandleEl.style.pointerEvents = disabled ? 'none' : 'auto';
   }
-  if (oscResizerEl) {
-    oscResizerEl.style.pointerEvents = disabled ? 'none' : 'auto';
+  if (oscWindowHeaderEl) {
+    oscWindowHeaderEl.style.pointerEvents = disabled ? 'none' : 'auto';
+  }
+  if (oscWindowResizerEl) {
+    oscWindowResizerEl.style.pointerEvents = disabled ? 'none' : 'auto';
   }
 }
 
@@ -369,7 +374,6 @@ function setStatus(text, isError = false) {
 }
 
 function resizeCharts() {
-  applyRatioHeights();
   layoutOscillatorHeights();
   resizeChart(priceChart, priceChartEl);
   oscillatorCharts.forEach(({ chart, container }) => resizeChart(chart, container));
@@ -621,6 +625,10 @@ if (chartWrapperEl && typeof ResizeObserver !== 'undefined') {
   const observer = new ResizeObserver(() => resizeCharts());
   observer.observe(chartWrapperEl);
 }
+if (oscWindowEl && typeof ResizeObserver !== 'undefined') {
+  const observer = new ResizeObserver(() => resizeCharts());
+  observer.observe(oscWindowEl);
+}
 resizeCharts();
 priceChartEl.addEventListener('pointerdown', onPointerDown);
 window.addEventListener('pointermove', onPointerMove);
@@ -636,10 +644,16 @@ if (dragHandleEl && chartPanelEl) {
   window.addEventListener('pointerup', onDragEnd);
 }
 
-if (oscResizerEl && chartWrapperEl) {
-  oscResizerEl.addEventListener('pointerdown', onOscResizeStart);
-  window.addEventListener('pointermove', onOscResizeMove);
-  window.addEventListener('pointerup', onOscResizeEnd);
+if (oscWindowHeaderEl && oscWindowEl) {
+  oscWindowHeaderEl.addEventListener('pointerdown', onOscWindowDragStart);
+  window.addEventListener('pointermove', onOscWindowDragMove);
+  window.addEventListener('pointerup', onOscWindowDragEnd);
+}
+
+if (oscWindowResizerEl && oscWindowEl) {
+  oscWindowResizerEl.addEventListener('pointerdown', onOscWindowResizeStart);
+  window.addEventListener('pointermove', onOscWindowResizeMove);
+  window.addEventListener('pointerup', onOscWindowResizeEnd);
 }
 
 bootstrap();
@@ -730,111 +744,105 @@ function onDragEnd(event) {
   dragState = null;
 }
 
-function onOscResizeStart(event) {
-  if (!chartWrapperEl || !oscContainerEl || !priceChartEl) return;
+function onOscWindowDragStart(event) {
+  if (!oscWindowEl) return;
   event.preventDefault();
-  const resizerH = oscResizerEl?.offsetHeight || 0;
-  const padding = getWrapperPadding();
-  const available = chartWrapperEl.clientHeight - resizerH - padding;
-  const priceHeight = priceChartEl.clientHeight;
-  const oscHeight = oscContainerEl.clientHeight;
-  oscResizeState = {
+  const rect = oscWindowEl.getBoundingClientRect();
+  const currentX = Number(oscWindowEl.dataset.dx || 0);
+  const currentY = Number(oscWindowEl.dataset.dy || 0);
+  oscWindowDrag = {
+    startX: event.clientX,
     startY: event.clientY,
-    available,
-    priceHeight,
-    oscHeight,
+    baseX: currentX,
+    baseY: currentY,
+    width: rect.width,
+    height: rect.height,
   };
-  oscResizerEl?.setPointerCapture(event.pointerId);
+  oscWindowHeaderEl?.setPointerCapture(event.pointerId);
 }
 
-function onOscResizeMove(event) {
-  if (!oscResizeState || !chartWrapperEl || !oscContainerEl || !priceChartEl) return;
-  const dy = event.clientY - oscResizeState.startY;
-  const minPrice = 200;
-  const minOsc = 120;
-  const total = Math.max(minPrice + minOsc, oscResizeState.available);
-  let newPrice = oscResizeState.priceHeight + dy;
-  newPrice = Math.max(minPrice, Math.min(newPrice, total - minOsc));
-  priceOscRatio = Math.min(0.9, Math.max(0.1, newPrice / total));
-  applyRatioHeights();
-  resizeCharts();
+function onOscWindowDragMove(event) {
+  if (!oscWindowDrag || !oscWindowEl) return;
+  const dx = event.clientX - oscWindowDrag.startX;
+  const dy = event.clientY - oscWindowDrag.startY;
+  const nextX = oscWindowDrag.baseX + dx;
+  const nextY = oscWindowDrag.baseY + dy;
+  oscWindowEl.dataset.dx = String(nextX);
+  oscWindowEl.dataset.dy = String(nextY);
+  oscWindowEl.style.transform = `translate(${nextX}px, ${nextY}px)`;
 }
 
-function onOscResizeEnd(event) {
-  if (oscResizeState && oscResizerEl) {
+function onOscWindowDragEnd(event) {
+  if (oscWindowDrag && oscWindowHeaderEl) {
     try {
-      oscResizerEl.releasePointerCapture(event.pointerId);
+      oscWindowHeaderEl.releasePointerCapture(event.pointerId);
     } catch (_) {
       // ignore
     }
   }
-  oscResizeState = null;
+  oscWindowDrag = null;
 }
 
-function getWrapperPadding() {
-  if (!chartWrapperEl) return 0;
-  const styles = getComputedStyle(chartWrapperEl);
-  const top = parseFloat(styles.paddingTop || '0');
-  const bottom = parseFloat(styles.paddingBottom || '0');
-  return top + bottom;
+function onOscWindowResizeStart(event) {
+  if (!oscWindowEl) return;
+  event.preventDefault();
+  const rect = oscWindowEl.getBoundingClientRect();
+  const currentX = Number(oscWindowEl.dataset.dx || 0);
+  const currentY = Number(oscWindowEl.dataset.dy || 0);
+  oscWindowResize = {
+    startX: event.clientX,
+    startY: event.clientY,
+    width: rect.width,
+    height: rect.height,
+    baseX: currentX,
+    baseY: currentY,
+  };
+  oscWindowResizerEl?.setPointerCapture(event.pointerId);
 }
 
-function getWrapperGap() {
-  if (!chartWrapperEl) return 0;
-  const styles = getComputedStyle(chartWrapperEl);
-  const rowGap = parseFloat(styles.rowGap || styles.gap || '0');
-  return Number.isFinite(rowGap) ? rowGap : 0;
+function onOscWindowResizeMove(event) {
+  if (!oscWindowResize || !oscWindowEl) return;
+  const dx = event.clientX - oscWindowResize.startX;
+  const dy = event.clientY - oscWindowResize.startY;
+  const newW = Math.max(400, oscWindowResize.width + dx);
+  const newH = Math.max(180, oscWindowResize.height + dy);
+  oscWindowEl.style.width = `${newW}px`;
+  oscWindowEl.style.height = `${newH}px`;
+  layoutOscillatorHeights();
+  resizeCharts();
 }
 
-function applyRatioHeights() {
-  if (!chartWrapperEl || !priceChartEl || !oscContainerEl) return;
-  const resizerH = oscResizerEl?.offsetHeight || 0;
-  const padding = getWrapperPadding();
-  const gap = getWrapperGap();
-  const itemCount = chartWrapperEl.children ? chartWrapperEl.children.length : 3;
-  const totalGap = gap * Math.max(0, itemCount - 1);
-  let available = chartWrapperEl.clientHeight - resizerH - padding - totalGap;
-  if (!Number.isFinite(available) || available <= 0) {
-    available = Math.max(320, (window.innerHeight || 800) * 0.6);
+function onOscWindowResizeEnd(event) {
+  if (oscWindowResize && oscWindowResizerEl) {
+    try {
+      oscWindowResizerEl.releasePointerCapture(event.pointerId);
+    } catch (_) {
+      // ignore
+    }
   }
-  const minPrice = 200;
-  const minOsc = 120;
-
-  let price = available * priceOscRatio;
-  let osc = available - price;
-
-  if (price < minPrice) {
-    price = minPrice;
-    osc = available - price;
-  }
-  if (osc < minOsc) {
-    osc = minOsc;
-    price = available - osc;
-  }
-
-  // если после ограничений сумма больше доступной, пропорционально ужимаем
-  const sum = price + osc;
-  if (sum > available && sum > 0) {
-    const scale = available / sum;
-    price *= scale;
-    osc *= scale;
-  }
-
-  priceOscRatio = price / (price + osc || 1);
-  priceChartEl.style.height = `${price}px`;
-  oscContainerEl.style.height = `${osc}px`;
+  oscWindowResize = null;
 }
 
 function layoutOscillatorHeights() {
-  if (!oscContainerEl) return;
+  if (!oscContainerEl || !oscWindowEl) return;
   const oscCharts = Array.from(
     oscContainerEl.querySelectorAll('.oscillator-chart'),
   );
   if (!oscCharts.length) return;
+  const paddingTop = parseFloat(
+    getComputedStyle(oscContainerEl).paddingTop || '0',
+  );
+  const paddingBottom = parseFloat(
+    getComputedStyle(oscContainerEl).paddingBottom || '0',
+  );
   const gap = 10;
-  const totalHeight = oscContainerEl.clientHeight;
-  const available = totalHeight - gap * (oscCharts.length - 1);
-  const perHeight = Math.max(100, available / oscCharts.length);
+  const totalHeight = oscWindowEl.clientHeight;
+  const headerH = oscWindowHeaderEl?.offsetHeight || 0;
+  const resizerH = oscWindowResizerEl?.offsetHeight || 0;
+  const available =
+    totalHeight - headerH - resizerH - paddingTop - paddingBottom;
+  const contentHeight = available - gap * (oscCharts.length - 1);
+  const perHeight = Math.max(120, contentHeight / oscCharts.length);
   oscCharts.forEach((el) => {
     el.style.height = `${perHeight}px`;
     el.style.minHeight = `${perHeight}px`;
