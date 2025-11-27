@@ -184,11 +184,18 @@ main {
   flex-direction: column;
   gap: 8px;
   min-height: 220px;
+  resize: both;
+  overflow: hidden;
+  min-width: 480px;
+  max-width: 100%;
 }
 
 .osc-panel-header {
   font-weight: 700;
   color: #e2e8f0;
+  height: 0;
+  padding: 0;
+  margin: 0;
 }
 
 #oscillator-charts {

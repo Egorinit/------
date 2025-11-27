@@ -11,6 +11,8 @@ const chartPanelEl = document.getElementById('chart-panel');
 const chartWrapperEl = document.getElementById('chart-wrapper');
 const dragHandleEl = document.getElementById('chart-drag-handle');
 const oscContainerEl = document.getElementById('oscillator-charts');
+const oscPanelEl = document.getElementById('osc-panel');
+const oscPanelEl = document.getElementById('osc-panel');
 const indicatorToggleBtn = document.getElementById('indicator-toggle');
 const indicatorListEl = document.getElementById('indicator-list');
 
@@ -81,6 +83,8 @@ let allTrades = [];
 let currentTradeIndex = -1;
 let currentIndicators = [];
 let dragState = null;
+let syncingWidth = false;
+let syncingWidth = false;
 
 // динамические коллекции серий
 const overlaySeries = new Map(); // key: indicatorId:seriesId -> series
@@ -614,6 +618,15 @@ if (chartWrapperEl && typeof ResizeObserver !== 'undefined') {
   const observer = new ResizeObserver(() => resizeCharts());
   observer.observe(chartWrapperEl);
 }
+if (chartPanelEl && oscPanelEl && typeof ResizeObserver !== 'undefined') {
+  const syncObserver = new ResizeObserver((entries) => {
+    if (!entries.length) return;
+    const width = entries[0].contentRect.width;
+    syncPanelsWidth(entries[0].target, width);
+  });
+  syncObserver.observe(chartPanelEl);
+  syncObserver.observe(oscPanelEl);
+}
 resizeCharts();
 priceChartEl.addEventListener('pointerdown', onPointerDown);
 window.addEventListener('pointermove', onPointerMove);
@@ -738,4 +751,14 @@ function layoutOscillatorHeights() {
     el.style.height = `${perHeight}px`;
     el.style.minHeight = `${perHeight}px`;
   });
+}
+
+function syncPanelsWidth(sourceEl, width) {
+  if (!chartPanelEl || !oscPanelEl) return;
+  if (syncingWidth) return;
+  syncingWidth = true;
+  const target = sourceEl === chartPanelEl ? oscPanelEl : chartPanelEl;
+  target.style.width = `${width}px`;
+  resizeCharts();
+  syncingWidth = false;
 }
