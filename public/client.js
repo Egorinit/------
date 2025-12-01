@@ -354,9 +354,6 @@ function toggleControls(disabled) {
   nextTradeBtn.disabled = disabled;
   gotoDateBtn.disabled = disabled;
   indicatorToggleBtn.disabled = disabled;
-  if (dragHandleEl) {
-    dragHandleEl.style.pointerEvents = disabled ? 'none' : 'auto';
-  }
 }
 
 function setStatus(text, isError = false) {
@@ -637,11 +634,7 @@ prevTradeBtn.addEventListener('click', () => focusTrade(-1));
 nextTradeBtn.addEventListener('click', () => focusTrade(1));
 gotoDateBtn.addEventListener('click', () => jumpToDate(gotoDateInput.value));
 
-if (dragHandleEl && chartPanelEl) {
-  dragHandleEl.addEventListener('pointerdown', onDragStart);
-  window.addEventListener('pointermove', onDragMove);
-  window.addEventListener('pointerup', onDragEnd);
-}
+// drag панели отключен
 
 bootstrap();
 
@@ -694,42 +687,7 @@ function findNearestCandleTime(targetTime) {
   return nearest;
 }
 
-function onDragStart(event) {
-  if (!chartPanelEl) return;
-  event.preventDefault();
-  const rect = chartPanelEl.getBoundingClientRect();
-  const currentX = Number(chartPanelEl.dataset.dx || 0);
-  const currentY = Number(chartPanelEl.dataset.dy || 0);
-  dragState = {
-    startX: event.clientX,
-    startY: event.clientY,
-    baseX: currentX,
-    baseY: currentY,
-  };
-  dragHandleEl?.setPointerCapture(event.pointerId);
-}
-
-function onDragMove(event) {
-  if (!dragState || !chartPanelEl) return;
-  const dx = event.clientX - dragState.startX;
-  const dy = event.clientY - dragState.startY;
-  const nextX = dragState.baseX + dx;
-  const nextY = dragState.baseY + dy;
-  chartPanelEl.dataset.dx = String(nextX);
-  chartPanelEl.dataset.dy = String(nextY);
-  chartPanelEl.style.transform = `translate(${nextX}px, ${nextY}px)`;
-}
-
-function onDragEnd(event) {
-  if (dragState && dragHandleEl) {
-    try {
-      dragHandleEl.releasePointerCapture(event.pointerId);
-    } catch (_) {
-      // ignore
-    }
-  }
-  dragState = null;
-}
+// drag панели отключен
 
 function layoutOscillatorHeights() {
   if (!oscContainerEl) return;
