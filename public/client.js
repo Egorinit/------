@@ -229,6 +229,10 @@ function renderOscillators(oscillators) {
 
     linkTimeScales(priceChart, chart);
     oscillatorCharts.forEach((existing) => linkTimeScales(existing.chart, chart));
+    const priceRange = priceChart.timeScale().getVisibleLogicalRange();
+    if (priceRange) {
+      chart.timeScale().setVisibleLogicalRange(priceRange);
+    }
 
     const seriesMap = new Map();
     indicator.series.forEach((serie, serieIdx) => {
@@ -241,6 +245,7 @@ function renderOscillators(oscillators) {
       series.setData(serie.data);
       seriesMap.set(key, series);
     });
+    chart.timeScale().fitContent();
 
     if (Array.isArray(indicator.levels)) {
       indicator.levels.forEach((level) => {
@@ -263,6 +268,8 @@ function renderOscillators(oscillators) {
     oscillatorCharts.set(indicator.id, { chart, series: seriesMap, container: wrap });
     resizeChart(chart, wrap);
   });
+
+  syncAllOscillatorsRange();
 }
 
 function clearOverlays() {
