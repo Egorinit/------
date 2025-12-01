@@ -169,14 +169,14 @@ function renderIndicatorPayload(indicators) {
   const overlays = indicators.filter((item) => item.type === 'overlay');
   const oscillators = indicators.filter((item) => item.type === 'oscillator');
 
-  renderOverlays(overlays);
-  renderOscillators(oscillators);
+  renderOverlays(overlays, allCandles.length);
+  renderOscillators(oscillators, allCandles.length);
   renderIndicatorList();
 
   return true;
 }
 
-function renderOverlays(overlays) {
+function renderOverlays(overlays, candleCount) {
   // удалить старые серии
   overlaySeries.forEach((series) => {
     priceChart.removeSeries(series);
@@ -198,7 +198,7 @@ function renderOverlays(overlays) {
   });
 }
 
-function renderOscillators(oscillators) {
+function renderOscillators(oscillators, candleCount) {
   // очистка контейнера
   clearOscillators();
 
@@ -733,3 +733,6 @@ function syncPanelsWidth(sourceEl, width) {
   }
   syncingWidth = false;
 }
+
+
+
