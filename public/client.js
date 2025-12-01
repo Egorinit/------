@@ -187,12 +187,16 @@ function renderOverlays(overlays, candleCount) {
     if (!Array.isArray(indicator.series)) return;
     indicator.series.forEach((serie, serieIdx) => {
       if (!Array.isArray(serie.data)) return;
+      const sliced =
+        allCandles.length && serie.data.length > allCandles.length
+          ? serie.data.slice(serie.data.length - allCandles.length)
+          : serie.data;
       const key = `${indicator.id}:${serie.id ?? serieIdx}`;
       const series = createSeries(priceChart, serie.kind || 'line', {
         color: serie.color || defaultOverlayColor(idx, serieIdx),
         lineWidth: 2,
       });
-      series.setData(serie.data);
+      series.setData(sliced);
       overlaySeries.set(key, series);
     });
   });
@@ -237,12 +241,16 @@ function renderOscillators(oscillators, candleCount) {
     const seriesMap = new Map();
     indicator.series.forEach((serie, serieIdx) => {
       if (!Array.isArray(serie.data)) return;
+      const sliced =
+        allCandles.length && serie.data.length > allCandles.length
+          ? serie.data.slice(serie.data.length - allCandles.length)
+          : serie.data;
       const key = `${indicator.id}:${serie.id ?? serieIdx}`;
       const series = createSeries(chart, serie.kind || 'line', {
         color: serie.color || defaultOscColor(idx, serieIdx),
         lineWidth: 2,
       });
-      series.setData(serie.data);
+      series.setData(sliced);
       seriesMap.set(key, series);
     });
     chart.timeScale().fitContent();
