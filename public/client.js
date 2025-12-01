@@ -612,18 +612,21 @@ window.addEventListener('click', (event) => {
 });
 
 window.addEventListener('resize', resizeCharts);
-if (chartWrapperEl && typeof ResizeObserver !== 'undefined') {
-  const observer = new ResizeObserver(() => resizeCharts());
-  observer.observe(chartWrapperEl);
-}
-if (chartPanelEl && oscPanelEl && typeof ResizeObserver !== 'undefined') {
-  const syncObserver = new ResizeObserver((entries) => {
-    if (!entries.length) return;
-    const width = entries[0].contentRect.width;
-    syncPanelsWidth(entries[0].target, width);
-  });
-  syncObserver.observe(chartPanelEl);
-  syncObserver.observe(oscPanelEl);
+if (typeof ResizeObserver !== 'undefined') {
+  if (chartWrapperEl) {
+    const observer = new ResizeObserver(() => resizeCharts());
+    observer.observe(chartWrapperEl);
+  }
+
+  if (chartPanelEl && oscPanelEl) {
+    const syncObserver = new ResizeObserver((entries) => {
+      if (!entries.length) return;
+      const width = entries[0].contentRect.width;
+      syncPanelsWidth(entries[0].target, width);
+    });
+    syncObserver.observe(chartPanelEl);
+    syncObserver.observe(oscPanelEl);
+  }
 }
 resizeCharts();
 priceChartEl.addEventListener('pointerdown', onPointerDown);
@@ -755,8 +758,11 @@ function syncPanelsWidth(sourceEl, width) {
   if (!chartPanelEl || !oscPanelEl) return;
   if (syncingWidth) return;
   syncingWidth = true;
+  const maxWidth = Math.max(320, (document.documentElement.clientWidth || 0) - 40);
+  const clamped = Math.min(Math.max(480, width), maxWidth);
   const target = sourceEl === chartPanelEl ? oscPanelEl : chartPanelEl;
-  target.style.width = `${width}px`;
+  sourceEl.style.width = `${clamped}px`;
+  target.style.width = `${clamped}px`;
   resizeCharts();
   syncingWidth = false;
 }
