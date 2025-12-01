@@ -85,12 +85,12 @@ def calc_sma_and_z(candles: List[Dict], period: int, window: int):
         if i >= period:
             rolling_sum -= lows[i - period]
 
-        if i >= period - 1:
-            avg = rolling_sum / period
+        avg = rolling_sum / period if i >= period - 1 else None
+        sma.append({"time": candle["time"], "value": avg})
+
+        if i >= period - 1 and avg:
             diff = max(0.0, avg - price)
             deviation_pct = (diff / avg) * 100 if avg else 0.0
-
-            sma.append({"time": candle["time"], "value": avg})
 
             value = 0.0
             if deviation_pct > 0:
@@ -181,7 +181,8 @@ def write_indicator_csv(indicator: Dict):
         ts = datetime.fromtimestamp(point["time"], tz=timezone.utc).strftime(
             "%Y-%m-%d %H:%M:%S"
         )
-        lines.append(f"{ts},{point['value']}")
+        val = "" if point["value"] is None else point["value"]
+        lines.append(f"{ts},{val}")
 
     path.write_text("\n".join(lines), encoding="utf-8")
     return path
