@@ -719,8 +719,10 @@ function syncPanelsWidth(sourceEl, width) {
   const maxWidth = Math.max(320, (document.documentElement.clientWidth || 0) - 40);
   const clamped = Math.min(Math.max(480, width), maxWidth);
   const target = sourceEl === chartPanelEl ? oscPanelEl : chartPanelEl;
-  sourceEl.style.width = `${clamped}px`;
-  target.style.width = `${clamped}px`;
-  resizeCharts();
+  const currentTargetWidth = target.getBoundingClientRect().width;
+  if (Math.abs(currentTargetWidth - clamped) > 1) {
+    target.style.width = `${clamped}px`;
+    resizeCharts();
+  }
   syncingWidth = false;
 }
