@@ -279,11 +279,14 @@ main {
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
+  min-height: 0;
 }
 
 #pnl-chart {
   flex: 1;
-  min-height: 140px;
+  min-height: 100px;
+  min-width: 0;
+  width: 100%;
 }
 
 .pnl-metrics {

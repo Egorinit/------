@@ -485,10 +485,10 @@ function initPnlDrag() {
     pnlPanelEl.style.margin = '0';
     pnlPanelEl.style.right = 'auto';
     pnlPanelEl.style.bottom = 'auto';
-    pnlPanelEl.setPointerCapture(e.pointerId);
+    e.preventDefault();
   });
 
-  pnlDragHandle.addEventListener('pointermove', (e) => {
+  window.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
@@ -496,9 +496,8 @@ function initPnlDrag() {
     pnlPanelEl.style.top = `${startTop + dy}px`;
   });
 
-  pnlDragHandle.addEventListener('pointerup', (e) => {
+  window.addEventListener('pointerup', () => {
     dragging = false;
-    pnlPanelEl.releasePointerCapture(e.pointerId);
   });
 }
 
@@ -754,6 +753,11 @@ if (typeof ResizeObserver !== 'undefined') {
   if (pnlPanelEl) {
     const pnlResizeObserver = new ResizeObserver(() => resizeCharts());
     pnlResizeObserver.observe(pnlPanelEl);
+  }
+
+  if (pnlChartEl) {
+    const pnlInnerObserver = new ResizeObserver(() => resizeCharts());
+    pnlInnerObserver.observe(pnlChartEl);
   }
 
   if (chartPanelEl && oscPanelEl) {
