@@ -24,3 +24,15 @@ export async function fetchIndicators() {
   const payload = await response.json();
   return Array.isArray(payload.indicators) ? payload.indicators : [];
 }
+
+export async function fetchPnl() {
+  const response = await fetch('/api/pnl');
+  if (!response.ok) {
+    throw new Error(`API responded with ${response.status}`);
+  }
+  const payload = await response.json();
+  return {
+    series: Array.isArray(payload.pnl) ? payload.pnl : [],
+    metrics: payload.metrics || {},
+  };
+}

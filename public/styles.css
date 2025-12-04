@@ -168,7 +168,7 @@ main {
   flex-direction: column;
   gap: 8px;
   min-height: 220px;
-  resize: both;
+  resize: vertical;
   overflow: hidden;
   min-width: 480px;
   width: 100%;
@@ -190,6 +190,8 @@ main {
   padding: 8px 0;
   overflow: hidden;
   width: 100%;
+  flex: 1;
+  min-height: 150px;
 }
 
 .oscillator-chart {
@@ -240,4 +242,71 @@ main {
   transform: translate(-50%, -100%);
   white-space: pre-line;
   z-index: 6;
+}
+
+.pnl-panel {
+  position: absolute;
+  top: 160px;
+  right: 20px;
+  width: 420px;
+  min-width: 360px;
+  height: 320px;
+  min-height: 240px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 30;
+  resize: both;
+}
+
+.pnl-header {
+  cursor: move;
+  padding: 10px 12px;
+  background: rgba(37, 99, 235, 0.12);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+  color: #e2e8f0;
+  font-weight: 700;
+  user-select: none;
+}
+
+.pnl-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+#pnl-chart {
+  flex: 1;
+  min-height: 140px;
+}
+
+.pnl-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 6px;
+  font-size: 0.9rem;
+  color: #e2e8f0;
+}
+
+.pnl-metrics .metric {
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.pnl-metrics .metric .label {
+  display: block;
+  color: #cbd5f5;
+  font-size: 0.85rem;
+}
+
+.pnl-metrics .metric .value {
+  font-weight: 700;
 }

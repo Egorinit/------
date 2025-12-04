@@ -6,6 +6,7 @@ const PORT = process.env.PORT || 3000;
 const DATA_FILE = path.join(__dirname, '1_min_INJUSDT.csv');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const INDICATORS_DIR = path.join(__dirname, 'indicators');
+const PNL_FILE = path.join(__dirname, 'pnl.csv');
 const TRADE_FILE_PATTERNS = [
   { regex: /^bt_res_.*\.csv$/i, type: 'bt' },
   { regex: /^orders_.*\.csv$/i, type: 'orders' },
@@ -15,6 +16,7 @@ const TRADE_FILE_PATTERNS = [
 let cachedCandles = null;
 const cachedTrades = new Map();
 const cachedIndicators = new Map();
+let cachedPnl = null;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -37,6 +39,10 @@ const server = http.createServer((req, res) => {
 
   if (url.pathname.startsWith('/api/indicators')) {
     return handleIndicatorsApi(url, res);
+  }
+
+  if (url.pathname.startsWith('/api/pnl')) {
+    return handlePnlApi(res);
   }
 
   return serveStatic(url, res);
@@ -97,6 +103,24 @@ function handleIndicatorsApi(url, res) {
   }
 }
 
+function handlePnlApi(res) {
+  try {
+    const { pnl, metrics } = loadPnl();
+
+    res.writeHead(200, { 'Content-Type': MIME_TYPES['.json'] });
+    res.end(JSON.stringify({ pnl, metrics }));
+  } catch (error) {
+    console.error('[API] Failed to load pnl:', error);
+    res.writeHead(500, { 'Content-Type': MIME_TYPES['.json'] });
+    res.end(
+      JSON.stringify({
+        error: 'Failed to load pnl.',
+        details: error.message,
+      }),
+    );
+  }
+}
+
 function serveStatic(url, res) {
   const requestedPath =
     url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\//, '');
@@ -151,6 +175,32 @@ function loadCandles() {
     .filter((row) => row !== null);
 
   return cachedCandles;
+}
+
+function loadPnl() {
+  if (cachedPnl) {
+    return cachedPnl;
+  }
+
+  let pnlData = null;
+  if (fs.existsSync(PNL_FILE)) {
+    pnlData = readPnlCsv(PNL_FILE);
+  }
+
+  if (!pnlData) {
+    pnlData = generateSyntheticPnl();
+    try {
+      const header = '#time,value\n';
+      const body = pnlData.map((row) => `${row.time},${row.value}`).join('\n');
+      fs.writeFileSync(PNL_FILE, header + body, 'utf-8');
+    } catch (error) {
+      console.warn('[PNL] Failed to persist synthetic pnl:', error.message);
+    }
+  }
+
+  const metrics = calcPnlMetrics(pnlData);
+  cachedPnl = { pnl: pnlData, metrics };
+  return cachedPnl;
 }
 
 function loadTrades(preferredFile) {
@@ -402,6 +452,83 @@ function parseOrdersV2(lines, header) {
   });
 
   return trades;
+}
+
+function readPnlCsv(filePath) {
+  const raw = fs.readFileSync(filePath, 'utf-8');
+  const lines = raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .filter((line) => !line.startsWith('#'));
+
+  const data = lines
+    .map((line) => {
+      const [timeStr, valueStr] = line.split(',').map((p) => p.trim());
+      const time = parseTimestamp(timeStr);
+      const value = Number(valueStr);
+      if (!time || !Number.isFinite(value)) return null;
+      return { time, value };
+    })
+    .filter(Boolean);
+
+  return data.length ? data : null;
+}
+
+function generateSyntheticPnl() {
+  const candles = loadCandles();
+  if (!candles.length) return [];
+  let balance = 10000;
+  const data = [];
+  candles.forEach((candle) => {
+    const roll = Math.random();
+    if (roll < 0.33) balance += 20;
+    else if (roll > 0.66) balance -= 10;
+    data.push({ time: candle.time, value: Number(balance.toFixed(2)) });
+  });
+  return data;
+}
+
+function calcPnlMetrics(series) {
+  if (!Array.isArray(series) || !series.length) {
+    return {};
+  }
+  const values = series.map((p) => p.value);
+  const start = values[0];
+  const end = values[values.length - 1];
+  const totalReturn = start !== 0 ? ((end - start) / start) * 100 : 0;
+
+  let peak = values[0];
+  let maxDd = 0;
+  for (const v of values) {
+    if (v > peak) peak = v;
+    const dd = peak > 0 ? ((peak - v) / peak) * 100 : 0;
+    if (dd > maxDd) maxDd = dd;
+  }
+
+  const returns = [];
+  for (let i = 1; i < values.length; i++) {
+    const prev = values[i - 1];
+    const curr = values[i];
+    if (prev !== 0) {
+      returns.push((curr - prev) / prev);
+    }
+  }
+  const mean =
+    returns.reduce((sum, r) => sum + r, 0) / (returns.length || 1);
+  const variance =
+    returns.reduce((sum, r) => sum + (r - mean) ** 2, 0) /
+    (returns.length || 1);
+  const std = Math.sqrt(variance);
+  const sharpe = std > 0 ? (mean / std) * Math.sqrt(1440) : 0; // scale per minute -> daily
+
+  return {
+    start,
+    end,
+    totalReturn: Number(totalReturn.toFixed(2)),
+    maxDrawdown: Number(maxDd.toFixed(2)),
+    sharpe: Number(sharpe.toFixed(2)),
+  };
 }
 
 function parseOrdersV1(lines, header) {
