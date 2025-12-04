@@ -7,6 +7,7 @@ const DATA_FILE = path.join(__dirname, '1_min_INJUSDT.csv');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const INDICATORS_DIR = path.join(__dirname, 'indicators');
 const PNL_FILE = path.join(__dirname, 'pnl.csv');
+const PARAMS_FILE = path.join(__dirname, 'params.json');
 const TRADE_FILE_PATTERNS = [
   { regex: /^bt_res_.*\.csv$/i, type: 'bt' },
   { regex: /^orders_.*\.csv$/i, type: 'orders' },
@@ -17,6 +18,7 @@ let cachedCandles = null;
 const cachedTrades = new Map();
 const cachedIndicators = new Map();
 let cachedPnl = null;
+let cachedParams = null;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -43,6 +45,10 @@ const server = http.createServer((req, res) => {
 
   if (url.pathname.startsWith('/api/pnl')) {
     return handlePnlApi(res);
+  }
+
+  if (url.pathname.startsWith('/api/params')) {
+    return handleParamsApi(res);
   }
 
   return serveStatic(url, res);
@@ -115,6 +121,23 @@ function handlePnlApi(res) {
     res.end(
       JSON.stringify({
         error: 'Failed to load pnl.',
+        details: error.message,
+      }),
+    );
+  }
+}
+
+function handleParamsApi(res) {
+  try {
+    const params = loadParams();
+    res.writeHead(200, { 'Content-Type': MIME_TYPES['.json'] });
+    res.end(JSON.stringify({ params }));
+  } catch (error) {
+    console.error('[API] Failed to load params:', error);
+    res.writeHead(500, { 'Content-Type': MIME_TYPES['.json'] });
+    res.end(
+      JSON.stringify({
+        error: 'Failed to load params.',
         details: error.message,
       }),
     );
@@ -201,6 +224,38 @@ function loadPnl() {
   const metrics = calcPnlMetrics(pnlData);
   cachedPnl = { pnl: pnlData, metrics };
   return cachedPnl;
+}
+
+function loadParams() {
+  if (cachedParams) return cachedParams;
+  let params = null;
+  if (fs.existsSync(PARAMS_FILE)) {
+    try {
+      const raw = fs.readFileSync(PARAMS_FILE, 'utf-8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.params)) {
+        params = parsed.params;
+      }
+    } catch (error) {
+      console.warn('[PARAMS] Failed to read params file, regenerating.', error.message);
+    }
+  }
+
+  if (!params) {
+    params = generateSampleParams();
+    try {
+      fs.writeFileSync(
+        PARAMS_FILE,
+        JSON.stringify({ params }, null, 2),
+        'utf-8',
+      );
+    } catch (error) {
+      console.warn('[PARAMS] Failed to persist sample params:', error.message);
+    }
+  }
+
+  cachedParams = params;
+  return cachedParams;
 }
 
 function loadTrades(preferredFile) {
@@ -529,6 +584,41 @@ function calcPnlMetrics(series) {
     maxDrawdown: Number(maxDd.toFixed(2)),
     sharpe: Number(sharpe.toFixed(2)),
   };
+}
+
+function generateSampleParams() {
+  return [
+    {
+      name: 'Период SMA',
+      value: 50,
+      type: 'number',
+      description: 'Длина скользящей средней для расчёта сигнала',
+    },
+    {
+      name: 'Stop Loss',
+      value: '0.6%',
+      type: 'percent',
+      description: 'Фиксированный стоп от цены входа',
+    },
+    {
+      name: 'Take Profit',
+      value: '1.2%',
+      type: 'percent',
+      description: 'Фиксированный тейк от цены входа',
+    },
+    {
+      name: 'Режим',
+      value: 'Long only',
+      type: 'enum',
+      description: 'Варианты: long / short / both',
+    },
+    {
+      name: 'Макс. позиций',
+      value: 3,
+      type: 'number',
+      description: 'Одновременное количество позиций',
+    },
+  ];
 }
 
 function parseOrdersV1(lines, header) {

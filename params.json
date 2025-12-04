@@ -1,0 +1,34 @@
+{
+  "params": [
+    {
+      "name": "Период SMA",
+      "value": 50,
+      "type": "number",
+      "description": "Длина скользящей средней для расчёта сигнала"
+    },
+    {
+      "name": "Stop Loss",
+      "value": "0.6%",
+      "type": "percent",
+      "description": "Фиксированный стоп от цены входа"
+    },
+    {
+      "name": "Take Profit",
+      "value": "1.2%",
+      "type": "percent",
+      "description": "Фиксированный тейк от цены входа"
+    },
+    {
+      "name": "Режим",
+      "value": "Long only",
+      "type": "enum",
+      "description": "Варианты: long / short / both"
+    },
+    {
+      "name": "Макс. позиций",
+      "value": 3,
+      "type": "number",
+      "description": "Одновременное количество позиций"
+    }
+  ]
+}

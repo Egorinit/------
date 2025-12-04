@@ -36,3 +36,12 @@ export async function fetchPnl() {
     metrics: payload.metrics || {},
   };
 }
+
+export async function fetchParams() {
+  const response = await fetch('/api/params');
+  if (!response.ok) {
+    throw new Error(`API responded with ${response.status}`);
+  }
+  const payload = await response.json();
+  return Array.isArray(payload.params) ? payload.params : [];
+}

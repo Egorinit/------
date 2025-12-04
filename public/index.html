@@ -32,6 +32,8 @@
           <button id="indicator-toggle" type="button">Индикаторы</button>
           <div id="indicator-list" class="indicator-popover" hidden></div>
         </div>
+        <button id="pnl-toggle" type="button">PNL</button>
+        <button id="params-toggle" type="button">Параметры</button>
         <span id="status" aria-live="polite"></span>
       </section>
 
@@ -50,10 +52,31 @@
       <section id="pnl-panel" class="pnl-panel">
         <div class="pnl-header" id="pnl-drag-handle">
           <span>PNL и метрики</span>
+          <button id="pnl-close" type="button" aria-label="Закрыть" class="no-drag close-btn">×</button>
         </div>
         <div class="pnl-body">
           <div id="pnl-chart"></div>
           <div id="pnl-metrics" class="pnl-metrics"></div>
+        </div>
+      </section>
+
+      <section id="params-panel" class="params-panel" hidden>
+        <div class="params-header" id="params-drag-handle">
+          <span>Параметры</span>
+          <button id="params-close" type="button" aria-label="Закрыть" class="no-drag close-btn">×</button>
+        </div>
+        <div class="params-body">
+          <table id="params-table">
+            <thead>
+              <tr>
+                <th>Параметр</th>
+                <th>Значение</th>
+                <th>Тип</th>
+                <th>Описание</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
         </div>
       </section>
     </main>
