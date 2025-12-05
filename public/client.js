@@ -32,6 +32,97 @@ const paramsCloseBtn = document.getElementById('params-close');
 const paramsDragHandle = document.getElementById('params-drag-handle');
 const paramsTableBody = document.querySelector('#params-table tbody');
 
+class PanelController {
+  constructor({ panelEl, dragHandle, toggleBtn, closeBtn }) {
+    this.panelEl = panelEl;
+    this.dragHandle = dragHandle;
+    this.toggleBtn = toggleBtn;
+    this.closeBtn = closeBtn;
+    if (!panelEl) return;
+    this.init();
+  }
+
+  init() {
+    this.bindDrag();
+    this.bindToggles();
+  }
+
+  bindDrag() {
+    if (!this.panelEl || !this.dragHandle) return;
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let startLeft = 0;
+    let startTop = 0;
+
+    this.dragHandle.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.no-drag')) return;
+      dragging = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      const rect = this.panelEl.getBoundingClientRect();
+      startLeft = rect.left;
+      startTop = rect.top;
+      this.panelEl.style.position = 'absolute';
+      this.panelEl.style.margin = '0';
+      this.panelEl.style.right = 'auto';
+      this.panelEl.style.bottom = 'auto';
+      e.preventDefault();
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      this.panelEl.style.left = `${startLeft + dx}px`;
+      this.panelEl.style.top = `${startTop + dy}px`;
+    });
+
+    window.addEventListener('pointerup', () => {
+      dragging = false;
+    });
+  }
+
+  bindToggles() {
+    if (this.toggleBtn) {
+      this.toggleBtn.addEventListener('click', () => this.toggle());
+    }
+    if (this.closeBtn) {
+      this.closeBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.hide();
+      });
+    }
+  }
+
+  show() {
+    this.setVisible(true);
+  }
+
+  hide() {
+    this.setVisible(false);
+  }
+
+  toggle() {
+    const hidden =
+      this.panelEl.classList.contains('is-hidden') ||
+      this.panelEl.hasAttribute('hidden');
+    this.setVisible(hidden);
+  }
+
+  setVisible(show) {
+    if (!this.panelEl) return;
+    if (show) {
+      this.panelEl.classList.remove('is-hidden');
+      this.panelEl.removeAttribute('hidden');
+    } else {
+      this.panelEl.classList.add('is-hidden');
+      this.panelEl.setAttribute('hidden', 'hidden');
+    }
+  }
+}
+
 const baseChartOptions = {
   layout: {
     background: { color: '#0f172a' },
@@ -106,12 +197,12 @@ let syncingWidth = false;
 let pnlData = [];
 let pnlMetrics = {};
 let paramsData = [];
+let pnlPanelController = null;
+let paramsPanelController = null;
 
 // динамические коллекции серий
 const overlaySeries = new Map(); // key: indicatorId:seriesId -> series
 const oscillatorCharts = new Map(); // key: indicatorId -> {chart, series: Map}
-const panelDraggers = new Map();
-
 function renderCandles(candles) {
   candleSeries.setData(
     candles.map((candle) => ({
@@ -502,66 +593,34 @@ function resizeChart(chart, element) {
   });
 }
 
-function setupDrag(panelEl, handleEl) {
-  if (!panelEl || !handleEl) return;
-  let dragging = false;
-  let startX = 0;
-  let startY = 0;
-  let startLeft = 0;
-  let startTop = 0;
-
-  handleEl.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.no-drag')) return;
-    dragging = true;
-    startX = e.clientX;
-    startY = e.clientY;
-    const rect = panelEl.getBoundingClientRect();
-    startLeft = rect.left;
-    startTop = rect.top;
-    panelEl.style.position = 'absolute';
-    panelEl.style.margin = '0';
-    panelEl.style.right = 'auto';
-    panelEl.style.bottom = 'auto';
-    e.preventDefault();
+function initPanelControllers() {
+  pnlPanelController = new PanelController({
+    panelEl: pnlPanelEl,
+    dragHandle: pnlDragHandle,
+    toggleBtn: pnlToggleBtn,
+    closeBtn: pnlCloseBtn,
   });
 
-  window.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-    panelEl.style.left = `${startLeft + dx}px`;
-    panelEl.style.top = `${startTop + dy}px`;
+  paramsPanelController = new PanelController({
+    panelEl: paramsPanelEl,
+    dragHandle: paramsDragHandle,
+    toggleBtn: paramsToggleBtn,
+    closeBtn: paramsCloseBtn,
   });
-
-  window.addEventListener('pointerup', () => {
-    dragging = false;
-  });
-}
-
-function initPanelDrags() {
-  setupDrag(pnlPanelEl, pnlDragHandle);
-  setupDrag(paramsPanelEl, paramsDragHandle);
 }
 
 function toggleParamsPanel(show) {
-  togglePanel(paramsPanelEl, show);
+  if (!paramsPanelController) return;
+  if (show === true) return paramsPanelController.show();
+  if (show === false) return paramsPanelController.hide();
+  paramsPanelController.toggle();
 }
 
 function togglePnlPanel(show) {
-  togglePanel(pnlPanelEl, show);
-}
-
-function togglePanel(panelEl, show) {
-  if (!panelEl) return;
-  const currentlyHidden =
-    panelEl.classList.contains('is-hidden') || panelEl.hasAttribute('hidden');
-  const visible = typeof show === 'boolean' ? show : currentlyHidden;
-  panelEl.classList.toggle('is-hidden', !visible);
-  if (!visible) {
-    panelEl.setAttribute('hidden', 'hidden');
-  } else {
-    panelEl.removeAttribute('hidden');
-  }
+  if (!pnlPanelController) return;
+  if (show === true) return pnlPanelController.show();
+  if (show === false) return pnlPanelController.hide();
+  pnlPanelController.toggle();
 }
 
 function syncAllOscillatorsRange() {
@@ -761,7 +820,7 @@ function formatProfit(value) {
 }
 
 async function bootstrap() {
-  setStatus('????????? ??????...');
+  setStatus('Загружаем данные...');
   toggleControls(true);
 
   try {
@@ -780,10 +839,10 @@ async function bootstrap() {
     renderPnlMetrics(pnlPayload.metrics);
     renderParams(params);
     const applied = renderIndicatorPayload(indicators);
-    setStatus(applied ? '?????????? ?? JSON ?????????.' : '?????????? ?? ???????.');
+    setStatus(applied ? 'Индикаторы из JSON загружены.' : 'Индикаторы не найдены.');
   } catch (error) {
     console.error(error);
-    setStatus('?????? ???????? ??????.', true);
+    setStatus('Ошибка загрузки данных.', true);
   } finally {
     toggleControls(false);
   }
@@ -791,18 +850,6 @@ async function bootstrap() {
 
 measureToggleBtn.addEventListener('click', () => toggleMeasure());
 indicatorToggleBtn.addEventListener('click', () => toggleIndicatorList());
-paramsToggleBtn?.addEventListener('click', () => toggleParamsPanel(true));
-paramsCloseBtn?.addEventListener('click', (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  toggleParamsPanel(false);
-});
-pnlCloseBtn?.addEventListener('click', (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  togglePnlPanel(false);
-});
-pnlToggleBtn?.addEventListener('click', () => togglePnlPanel());
 
 window.addEventListener('click', (event) => {
   if (
@@ -850,7 +897,7 @@ resizeCharts();
 priceChartEl.addEventListener('pointerdown', onPointerDown);
 window.addEventListener('pointermove', onPointerMove);
 window.addEventListener('pointerup', onPointerUp);
-initPanelDrags();
+initPanelControllers();
 
 prevTradeBtn.addEventListener('click', () => focusTrade(-1));
 nextTradeBtn.addEventListener('click', () => focusTrade(1));
