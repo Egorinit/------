@@ -3,11 +3,12 @@ const fs = require('fs');
 const path = require('path');
 
 const PORT = process.env.PORT || 3000;
-const DATA_FILE = path.join(__dirname, '1_min_INJUSDT.csv');
+const DATA_FILE = path.join(__dirname, 'data', 'candles', '1_min_INJUSDT.csv');
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const INDICATORS_DIR = path.join(__dirname, 'indicators');
-const PNL_FILE = path.join(__dirname, 'pnl.csv');
-const PARAMS_FILE = path.join(__dirname, 'params.json');
+const INDICATORS_DIR = path.join(__dirname, 'data', 'indicators');
+const PNL_FILE = path.join(__dirname, 'data', 'pnl', 'pnl.csv');
+const PARAMS_FILE = path.join(__dirname, 'data', 'params', 'params.json');
+const TRADES_DIR = path.join(__dirname, 'data', 'trades');
 const TRADE_FILE_PATTERNS = [
   { regex: /^bt_res_.*\.csv$/i, type: 'bt' },
   { regex: /^orders_.*\.csv$/i, type: 'orders' },
@@ -260,7 +261,7 @@ function loadParams() {
 
 function loadTrades(preferredFile) {
   const { filename, type } = resolveTradesFile(preferredFile);
-  const filePath = path.join(__dirname, filename);
+  const filePath = path.join(TRADES_DIR, filename);
   const stats = fs.statSync(filePath);
   const cacheKey = `${type}:${filename}`;
   const cached = cachedTrades.get(cacheKey);
@@ -685,20 +686,37 @@ function parseOrdersV1(lines, header) {
   return trades;
 }
 function parseTimestamp(str) {
-  if (!str) {
-    return null;
+  if (str === undefined || str === null) return null;
+  if (typeof str === 'number') return Math.floor(str);
+  const s = String(str).trim();
+  if (!s) return null;
+  // epoch seconds as string
+  if (/^\d+$/.test(s)) {
+    return Number(s);
   }
-
-  const iso = `${str.replace(' ', 'T')}Z`;
+  // dd.mm.yyyy HH:MM:SS
+  const dm = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})$/);
+  if (dm) {
+    const [, d, m, y, hh, mm, ss] = dm;
+    const iso = `${y.padStart(4, '0')}-${m.padStart(2, '0')}-${d.padStart(2, '0')}T${hh.padStart(2, '0')}:${mm}:${ss}Z`;
+    const date = new Date(iso);
+    const epochSeconds = Math.floor(date.getTime() / 1000);
+    return Number.isFinite(epochSeconds) ? epochSeconds : null;
+  }
+  // fallback ISO-ish
+  const iso = `${s.replace(' ', 'T')}Z`;
   const date = new Date(iso);
   const epochSeconds = Math.floor(date.getTime() / 1000);
-
   return Number.isFinite(epochSeconds) ? epochSeconds : null;
 }
 
 function resolveTradesFile(preferredFile) {
+  if (!fs.existsSync(TRADES_DIR)) {
+    throw new Error('Trades directory not found.');
+  }
+
   const entries = fs
-    .readdirSync(__dirname)
+    .readdirSync(TRADES_DIR)
     .map((name) => {
       const pattern = TRADE_FILE_PATTERNS.find((item) =>
         item.regex.test(name),
@@ -723,7 +741,7 @@ function resolveTradesFile(preferredFile) {
 
   const sorted = entries
     .map((item) => {
-      const stats = fs.statSync(path.join(__dirname, item.name));
+      const stats = fs.statSync(path.join(TRADES_DIR, item.name));
       return { ...item, mtimeMs: stats.mtimeMs };
     })
     .sort((a, b) => b.mtimeMs - a.mtimeMs);

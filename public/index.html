@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>INJ/USDT — TradingView Lightweight</title>
+    <title>INJ/USDT · Lightweight Viewer</title>
     <link rel="stylesheet" href="styles.css" />
     <script
       src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"
@@ -32,21 +32,21 @@
           <button id="indicator-toggle" type="button">Индикаторы</button>
           <div id="indicator-list" class="indicator-popover" hidden></div>
         </div>
+        <button id="chart-toggle" type="button">График</button>
         <button id="pnl-toggle" type="button">PNL</button>
         <button id="params-toggle" type="button">Параметры</button>
         <span id="status" aria-live="polite"></span>
       </section>
 
-      <section id="chart-panel" class="chart-panel">
-        <div id="chart-drag-handle" class="chart-drag-handle" title="Переместить панель">⠿</div>
+      <section id="chart-panel" class="chart-panel" hidden>
+        <button id="chart-close" type="button" aria-label="Закрыть" class="close-btn chart-close-floating no-drag">×</button>
         <div id="chart-wrapper" class="chart-wrapper">
           <div id="price-chart"></div>
         </div>
-      </section>
-
-      <section id="osc-panel" class="osc-panel">
-        <div id="osc-panel-header" class="osc-panel-header" aria-hidden="true"></div>
-        <div id="oscillator-charts"></div>
+        <section id="osc-panel" class="osc-panel">
+          <div id="osc-panel-header" class="osc-panel-header" aria-hidden="true"></div>
+          <div id="oscillator-charts"></div>
+        </section>
       </section>
 
       <section id="pnl-panel" class="pnl-panel">
@@ -60,23 +60,36 @@
         </div>
       </section>
 
-      <section id="params-panel" class="params-panel" hidden>
+      <section id="params-panel" class="params-panel">
         <div class="params-header" id="params-drag-handle">
           <span>Параметры</span>
           <button id="params-close" type="button" aria-label="Закрыть" class="no-drag close-btn">×</button>
         </div>
         <div class="params-body">
-          <table id="params-table">
-            <thead>
-              <tr>
-                <th>Параметр</th>
-                <th>Значение</th>
-                <th>Тип</th>
-                <th>Описание</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+          <div class="params-grid">
+            <table class="params-table">
+              <thead>
+                <tr>
+                  <th>Параметр</th>
+                  <th>Значение</th>
+                  <th>Тип</th>
+                  <th>Описание</th>
+                </tr>
+              </thead>
+              <tbody id="params-table-left"></tbody>
+            </table>
+            <table class="params-table">
+              <thead>
+                <tr>
+                  <th>Параметр</th>
+                  <th>Значение</th>
+                  <th>Тип</th>
+                  <th>Описание</th>
+                </tr>
+              </thead>
+              <tbody id="params-table-right"></tbody>
+            </table>
+          </div>
         </div>
       </section>
     </main>

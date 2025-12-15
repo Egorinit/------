@@ -1,4 +1,4 @@
-import {
+﻿import {
   fetchCandles,
   fetchTrades,
   fetchIndicators,
@@ -15,7 +15,9 @@ const statusEl = document.getElementById('status');
 const priceChartEl = document.getElementById('price-chart');
 const chartPanelEl = document.getElementById('chart-panel');
 const chartWrapperEl = document.getElementById('chart-wrapper');
-const dragHandleEl = document.getElementById('chart-drag-handle');
+const dragHandleEl = null; // РѕС‚РґРµР»СЊРЅС‹Р№ drag РЅРµ РёСЃРїРѕР»СЊР·СѓРµРј
+const chartToggleBtn = document.getElementById('chart-toggle');
+const chartCloseBtn = document.getElementById('chart-close');
 const oscContainerEl = document.getElementById('oscillator-charts');
 const oscPanelEl = document.getElementById('osc-panel');
 const indicatorToggleBtn = document.getElementById('indicator-toggle');
@@ -30,14 +32,17 @@ const paramsToggleBtn = document.getElementById('params-toggle');
 const paramsPanelEl = document.getElementById('params-panel');
 const paramsCloseBtn = document.getElementById('params-close');
 const paramsDragHandle = document.getElementById('params-drag-handle');
-const paramsTableBody = document.querySelector('#params-table tbody');
+const paramsTableLeft = document.getElementById('params-table-left');
+const paramsTableRight = document.getElementById('params-table-right');
 
 class PanelController {
-  constructor({ panelEl, dragHandle, toggleBtn, closeBtn }) {
+  constructor({ panelEl, dragHandle, toggleBtn, closeBtn, onShow, onHide }) {
     this.panelEl = panelEl;
     this.dragHandle = dragHandle;
     this.toggleBtn = toggleBtn;
     this.closeBtn = closeBtn;
+    this.onShow = onShow;
+    this.onHide = onHide;
     if (!panelEl) return;
     this.init();
   }
@@ -116,9 +121,11 @@ class PanelController {
     if (show) {
       this.panelEl.classList.remove('is-hidden');
       this.panelEl.removeAttribute('hidden');
+      if (typeof this.onShow === 'function') this.onShow();
     } else {
       this.panelEl.classList.add('is-hidden');
       this.panelEl.setAttribute('hidden', 'hidden');
+      if (typeof this.onHide === 'function') this.onHide();
     }
   }
 }
@@ -194,13 +201,18 @@ let currentTradeIndex = -1;
 let currentIndicators = [];
 let dragState = null;
 let syncingWidth = false;
-let pnlData = [];
+let pnlData = []; // РёСЃС…РѕРґРЅС‹Рµ С‚РѕС‡РєРё PNL
+let pnlDisplayData = []; // РѕС‚РѕР±СЂР°Р¶Р°РµРјС‹Рµ (СЃСЌРјРїР»РёСЂРѕРІР°РЅРЅС‹Рµ) С‚РѕС‡РєРё
 let pnlMetrics = {};
 let paramsData = [];
 let pnlPanelController = null;
 let paramsPanelController = null;
+let chartPanelController = null;
+let chartDataLoaded = false;
+let chartDataLoading = false;
+let chartInitiallyHidden = false;
 
-// динамические коллекции серий
+// РґРёРЅР°РјРёС‡РµСЃРєРёРµ РєРѕР»Р»РµРєС†РёРё СЃРµСЂРёР№
 const overlaySeries = new Map(); // key: indicatorId:seriesId -> series
 const oscillatorCharts = new Map(); // key: indicatorId -> {chart, series: Map}
 function renderCandles(candles) {
@@ -226,6 +238,16 @@ function renderTrades(trades) {
   }
   currentTradeIndex = 0;
 
+  // если в одну секунду много маркеров, слегка сдвинем их по времени,
+  // чтобы движок не схлопывал дубликаты
+  const timeUsage = new Map();
+  const uniqueTime = (t, pos, color, shape) => {
+    const key = `${t}-${pos}-${color}-${shape}`;
+    const count = timeUsage.get(key) ?? 0;
+    timeUsage.set(key, count + 1);
+    return t + count; // сдвиг на целые секунды, чтобы точно не схлопывались
+  };
+
   const markers = trades.flatMap((trade, index) => {
     const orderTag = formatOrderTag(trade.orderId);
     const exitType = (trade.exitType || '').toUpperCase();
@@ -248,27 +270,43 @@ function renderTrades(trades) {
       .join(' ');
 
     const entryMarker = {
-      time: trade.openTime,
+      time: uniqueTime(trade.openTime, 'belowBar', '#22c55e', 'arrowUp'),
       position: 'belowBar',
-      color: '#38bdf8',
+      color: '#22c55e',
       shape: 'arrowUp',
-      text: `${orderTag} Buy ${formatPrice(trade.openPrice)}`,
+      text: '',
+      size: 1.6,
       id: `entry-${trade.id ?? index}`,
     };
 
     const exitMarker = {
-      time: trade.closeTime,
+      time: uniqueTime(trade.closeTime, 'aboveBar', '#ef4444', 'arrowDown'),
       position: 'aboveBar',
-      color: exitMeta.color,
-      shape: exitMeta.shape,
-      text: exitText || 'Exit',
+      color: '#ef4444',
+      shape: 'arrowDown',
+      text: '',
+      size: 1.6,
       id: `exit-${trade.id ?? index}`,
     };
 
     return [entryMarker, exitMarker];
   });
 
-  candleSeries.setMarkers(markers);
+  // группируем маркеры с одинаковыми временем/позицией/цветом,
+  // чтобы не терять метки при зуме, но сохранять разные стороны
+  const grouped = new Map();
+  for (const marker of markers) {
+    const key = `${marker.time}-${marker.position}-${marker.color}-${marker.shape}`;
+    const existing = grouped.get(key);
+    if (existing) {
+      const combined = [existing.text, marker.text].filter(Boolean).join('\n');
+      existing.text = combined;
+    } else {
+      grouped.set(key, { ...marker });
+    }
+  }
+
+  candleSeries.setMarkers([...grouped.values()]);
 }
 
 function ensurePnlChart() {
@@ -300,10 +338,7 @@ function ensurePnlChart() {
 function renderPnl(series) {
   ensurePnlChart();
   pnlData = Array.isArray(series) ? series : [];
-  if (pnlSeries) {
-    pnlSeries.setData(pnlData);
-    pnlChart.timeScale().fitContent();
-  }
+  updatePnlSeriesForSize();
 }
 
 function renderPnlMetrics(metrics) {
@@ -338,21 +373,29 @@ function renderPnlMetrics(metrics) {
 
 function renderParams(params) {
   paramsData = Array.isArray(params) ? params : [];
-  if (!paramsTableBody) return;
-  paramsTableBody.innerHTML = '';
-  paramsData.forEach((row) => {
-    const tr = document.createElement('tr');
-    const nameTd = document.createElement('td');
-    const valueTd = document.createElement('td');
-    const typeTd = document.createElement('td');
-    const descTd = document.createElement('td');
-    nameTd.textContent = row.name ?? '';
-    valueTd.textContent = row.value ?? '';
-    typeTd.textContent = row.type ?? '';
-    descTd.textContent = row.description ?? '';
-    tr.append(nameTd, valueTd, typeTd, descTd);
-    paramsTableBody.appendChild(tr);
-  });
+  if (!paramsTableLeft || !paramsTableRight) return;
+  paramsTableLeft.innerHTML = '';
+  paramsTableRight.innerHTML = '';
+  const mid = Math.ceil(paramsData.length / 2);
+  const left = paramsData.slice(0, mid);
+  const right = paramsData.slice(mid);
+  const renderInto = (target, rows) => {
+    rows.forEach((row) => {
+      const tr = document.createElement('tr');
+      const nameTd = document.createElement('td');
+      const valueTd = document.createElement('td');
+      const typeTd = document.createElement('td');
+      const descTd = document.createElement('td');
+      nameTd.textContent = row.name ?? '';
+      valueTd.textContent = row.value ?? '';
+      typeTd.textContent = row.type ?? '';
+      descTd.textContent = row.description ?? '';
+      tr.append(nameTd, valueTd, typeTd, descTd);
+      target.appendChild(tr);
+    });
+  };
+  renderInto(paramsTableLeft, left);
+  renderInto(paramsTableRight, right);
 }
 
 function renderIndicatorPayload(indicators) {
@@ -376,7 +419,7 @@ function renderIndicatorPayload(indicators) {
 }
 
 function renderOverlays(overlays, candleCount) {
-  // удалить старые серии
+  // СѓРґР°Р»РёС‚СЊ СЃС‚Р°СЂС‹Рµ СЃРµСЂРёРё
   overlaySeries.forEach((series) => {
     priceChart.removeSeries(series);
   });
@@ -402,7 +445,7 @@ function renderOverlays(overlays, candleCount) {
 }
 
 function renderOscillators(oscillators, candleCount) {
-  // очистка контейнера
+  // РѕС‡РёСЃС‚РєР° РєРѕРЅС‚РµР№РЅРµСЂР°
   clearOscillators();
 
   oscillators.forEach((indicator, idx) => {
@@ -520,7 +563,7 @@ function renderIndicatorList() {
   if (!currentIndicators.length) {
     const empty = document.createElement('div');
     empty.className = 'indicator-item';
-    empty.textContent = 'Индикаторы не загружены.';
+    empty.textContent = 'РРЅРґРёРєР°С‚РѕСЂС‹ РЅРµ Р·Р°РіСЂСѓР¶РµРЅС‹.';
     indicatorListEl.appendChild(empty);
     return;
   }
@@ -536,7 +579,7 @@ function renderIndicatorList() {
     const meta = document.createElement('div');
     meta.className = 'indicator-meta';
     const seriesCount = Array.isArray(ind.series) ? ind.series.length : 0;
-    meta.textContent = `${ind.type || 'overlay'} · серий: ${seriesCount}`;
+    meta.textContent = `${ind.type || 'overlay'} В· СЃРµСЂРёР№: ${seriesCount}`;
 
     item.appendChild(title);
     item.appendChild(meta);
@@ -568,6 +611,7 @@ function toggleControls(disabled) {
   nextTradeBtn.disabled = disabled;
   gotoDateBtn.disabled = disabled;
   indicatorToggleBtn.disabled = disabled;
+  if (chartToggleBtn) chartToggleBtn.disabled = disabled;
   if (paramsToggleBtn) paramsToggleBtn.disabled = disabled;
   if (pnlToggleBtn) pnlToggleBtn.disabled = disabled;
 }
@@ -579,10 +623,15 @@ function setStatus(text, isError = false) {
 
 function resizeCharts() {
   layoutOscillatorHeights();
+  if (chartPanelEl && oscPanelEl) {
+    const w = chartPanelEl.clientWidth;
+    oscPanelEl.style.width = `${w}px`;
+  }
   resizeChart(priceChart, priceChartEl);
   oscillatorCharts.forEach(({ chart, container }) => resizeChart(chart, container));
   if (pnlChart && pnlChartEl) {
     resizeChart(pnlChart, pnlChartEl);
+    updatePnlSeriesForSize();
   }
 }
 
@@ -593,7 +642,58 @@ function resizeChart(chart, element) {
   });
 }
 
+function updatePnlSeriesForSize() {
+  if (!pnlSeries || !pnlChart || !pnlChartEl) return;
+  const display = getPnlDisplayData();
+  pnlDisplayData = display;
+  pnlSeries.setData(display);
+  fitPnlFullRange();
+}
+
+function getPnlDisplayData() {
+  if (!Array.isArray(pnlData) || !pnlData.length) return [];
+  const maxPoints = Math.max(50, Math.floor((pnlChartEl?.clientWidth || 600) / 2));
+  const total = pnlData.length;
+  if (total <= maxPoints) return pnlData;
+
+  const step = Math.ceil(total / maxPoints);
+  const result = [];
+  for (let i = 0; i < total; i += step) {
+    // Р±РµСЂРµРј РїРѕСЃР»РµРґРЅСЋСЋ С‚РѕС‡РєСѓ РєРѕСЂР·РёРЅС‹, С‡С‚РѕР±С‹ Р»РёРЅРёСЏ С€Р»Р° РїРѕ СЂРµР°Р»СЊРЅС‹Рј closing Р·РЅР°С‡РµРЅРёСЏРј
+    const bucketEnd = Math.min(total - 1, i + step - 1);
+    result.push(pnlData[bucketEnd]);
+  }
+  // РіР°СЂР°РЅС‚РёСЂСѓРµРј РїРѕСЃР»РµРґРЅСЋСЋ С‚РѕС‡РєСѓ
+  if (result[result.length - 1]?.time !== pnlData[total - 1].time) {
+    result.push(pnlData[total - 1]);
+  }
+  return result;
+}
+
 function initPanelControllers() {
+  chartPanelController = new PanelController({
+    panelEl: chartPanelEl,
+    dragHandle: dragHandleEl,
+    toggleBtn: chartToggleBtn,
+    closeBtn: chartCloseBtn,
+    onShow: () => {
+      chartPanelEl.style.width = '';
+      chartPanelEl.style.height = '';
+      if (oscPanelEl) {
+        oscPanelEl.classList.remove('is-hidden');
+        oscPanelEl.removeAttribute('hidden');
+      }
+      loadChartDataOnce();
+      resizeCharts();
+    },
+    onHide: () => {
+      if (oscPanelEl) {
+        oscPanelEl.classList.add('is-hidden');
+        oscPanelEl.setAttribute('hidden', 'hidden');
+      }
+    },
+  });
+
   pnlPanelController = new PanelController({
     panelEl: pnlPanelEl,
     dragHandle: pnlDragHandle,
@@ -616,13 +716,42 @@ function toggleParamsPanel(show) {
   paramsPanelController.toggle();
 }
 
+function fitPnlFullRange() {
+  const data = pnlDisplayData.length ? pnlDisplayData : pnlData;
+  if (!pnlChart || !data.length) return;
+  const ts = pnlChart.timeScale();
+  const firstTime = data[0]?.time;
+  const lastTime = data[data.length - 1]?.time;
+  if (!Number.isFinite(firstTime) || !Number.isFinite(lastTime)) return;
+  try {
+    const fromLogical = ts.timeToLogical(firstTime);
+    const toLogical = ts.timeToLogical(lastTime);
+    if (Number.isFinite(fromLogical) && Number.isFinite(toLogical)) {
+      ts.setVisibleLogicalRange({ from: fromLogical, to: toLogical });
+      return;
+    }
+  } catch (e) {
+    // timeToLogical РјРѕР¶РµС‚ Р±С‹С‚СЊ РЅРµРґРѕСЃС‚СѓРїРµРЅ РІ РЅРµРєРѕС‚РѕСЂС‹С… РІРµСЂСЃРёСЏС…
+  }
+  ts.setVisibleRange({ from: firstTime, to: lastTime });
+}
+
 function togglePnlPanel(show) {
   if (!pnlPanelController) return;
   if (show === true) return pnlPanelController.show();
   if (show === false) return pnlPanelController.hide();
   pnlPanelController.toggle();
+  if (!pnlPanelEl.classList.contains('is-hidden')) {
+    refreshPnlLayout();
+  }
 }
 
+function refreshPnlLayout() {
+  if (pnlChart && pnlChartEl) {
+    resizeChart(pnlChart, pnlChartEl);
+    updatePnlSeriesForSize();
+  }
+}
 function syncAllOscillatorsRange() {
   const priceRange = priceChart.timeScale().getVisibleLogicalRange();
   if (!priceRange) return;
@@ -674,7 +803,7 @@ function createMeasureOverlay() {
 function toggleMeasure() {
   measureEnabled = !measureEnabled;
   measureToggleBtn.setAttribute('aria-pressed', String(measureEnabled));
-  measureToggleBtn.textContent = measureEnabled ? 'Линейка (вкл)' : 'Линейка';
+  measureToggleBtn.textContent = measureEnabled ? 'Р›РёРЅРµР№РєР° (РІРєР»)' : 'Р›РёРЅРµР№РєР°';
 
   priceChart.applyOptions({
     handleScroll: {
@@ -820,34 +949,75 @@ function formatProfit(value) {
 }
 
 async function bootstrap() {
-  setStatus('Загружаем данные...');
+  // спрячем график/осциллятор при старте, чтобы не грузить свечи сразу
+  if (!chartInitiallyHidden) {
+    if (chartPanelEl) {
+      chartPanelEl.classList.add('is-hidden');
+      chartPanelEl.setAttribute('hidden', 'hidden');
+    }
+    if (oscPanelEl) {
+      oscPanelEl.classList.add('is-hidden');
+      oscPanelEl.setAttribute('hidden', 'hidden');
+    }
+    chartInitiallyHidden = true;
+  }
+
+  setStatus('Загружаем PNL и параметры...');
   toggleControls(true);
 
   try {
-    const [candles, trades, indicators, pnlPayload, params] = await Promise.all([
-      fetchCandles(),
-      fetchTrades(),
-      fetchIndicators(),
-      fetchPnl(),
-      fetchParams(),
-    ]);
-    allCandles = candles;
-    allTrades = trades;
-    renderCandles(allCandles);
-    renderTrades(allTrades);
+    const [pnlPayload, params] = await Promise.all([fetchPnl(), fetchParams()]);
     renderPnl(pnlPayload.series);
     renderPnlMetrics(pnlPayload.metrics);
     renderParams(params);
-    const applied = renderIndicatorPayload(indicators);
-    setStatus(applied ? 'Индикаторы из JSON загружены.' : 'Индикаторы не найдены.');
+    setStatus('Готово. График не загружен.');
   } catch (error) {
     console.error(error);
-    setStatus('Ошибка загрузки данных.', true);
+    setStatus('Ошибка загрузки PNL/параметров.', true);
   } finally {
     toggleControls(false);
   }
 }
 
+async function loadChartDataOnce() {
+  if (chartDataLoaded || chartDataLoading) return;
+  chartDataLoading = true;
+  setStatus('Загружаем график...');
+  toggleControls(true);
+  try {
+    const [candles, trades, indicators] = await Promise.all([
+      fetchCandles(),
+      fetchTrades(),
+      fetchIndicators(),
+    ]);
+    allCandles = candles;
+    allTrades = trades;
+    renderCandles(allCandles);
+    renderTrades(allTrades);
+    const applied = renderIndicatorPayload(indicators);
+    setStatus(
+      applied
+        ? 'Индикаторы из JSON загружены.'
+        : 'График загружен. Индикаторы не найдены.',
+    );
+    chartDataLoaded = true;
+    if (chartPanelEl) {
+      chartPanelEl.classList.remove('is-hidden');
+      chartPanelEl.removeAttribute('hidden');
+    }
+    if (oscPanelEl) {
+      oscPanelEl.classList.remove('is-hidden');
+      oscPanelEl.removeAttribute('hidden');
+    }
+    resizeCharts();
+  } catch (error) {
+    console.error(error);
+    setStatus('Ошибка загрузки графика.', true);
+  } finally {
+    chartDataLoading = false;
+    toggleControls(false);
+  }
+}
 measureToggleBtn.addEventListener('click', () => toggleMeasure());
 indicatorToggleBtn.addEventListener('click', () => toggleIndicatorList());
 
@@ -867,6 +1037,10 @@ if (typeof ResizeObserver !== 'undefined') {
   if (chartWrapperEl) {
     const observer = new ResizeObserver(() => resizeCharts());
     observer.observe(chartWrapperEl);
+  }
+  if (chartPanelEl) {
+    const groupObserver = new ResizeObserver(() => resizeCharts());
+    groupObserver.observe(chartPanelEl);
   }
 
   if (oscPanelEl) {
@@ -903,7 +1077,7 @@ prevTradeBtn.addEventListener('click', () => focusTrade(-1));
 nextTradeBtn.addEventListener('click', () => focusTrade(1));
 gotoDateBtn.addEventListener('click', () => jumpToDate(gotoDateInput.value));
 
-// drag панели отключен
+// drag РїР°РЅРµР»Рё РѕС‚РєР»СЋС‡РµРЅ
 
 bootstrap();
 
@@ -925,7 +1099,7 @@ function jumpToDate(input) {
   if (!input || !allCandles.length) return;
   const parsed = Date.parse(input.replace(' ', 'T'));
   if (!Number.isFinite(parsed)) {
-    setStatus('Введите дату в формате YYYY-MM-DD HH:MM.', true);
+    setStatus('Р’РІРµРґРёС‚Рµ РґР°С‚Сѓ РІ С„РѕСЂРјР°С‚Рµ YYYY-MM-DD HH:MM.', true);
     return;
   }
   const target = Math.floor(parsed / 1000);
@@ -937,7 +1111,7 @@ function scrollToTime(targetTime) {
   if (!Number.isFinite(targetTime) || !allCandles.length) return;
   const nearest = findNearestCandleTime(targetTime);
   if (!nearest) return;
-  const look = 60 * 60 * 2; // 2 часа окна вокруг точки
+  const look = 60 * 60 * 2; // 2 С‡Р°СЃР° РѕРєРЅР° РІРѕРєСЂСѓРі С‚РѕС‡РєРё
   const from = nearest - look;
   const to = nearest + look;
   priceChart.timeScale().setVisibleRange({ from, to });
@@ -956,7 +1130,7 @@ function findNearestCandleTime(targetTime) {
   return nearest;
 }
 
-// drag панели отключен
+// drag РїР°РЅРµР»Рё РѕС‚РєР»СЋС‡РµРЅ
 
 function layoutOscillatorHeights() {
   if (!oscContainerEl) return;
@@ -992,6 +1166,7 @@ function syncPanelsWidth(width) {
   resizeCharts();
   syncingWidth = false;
 }
+
 
 
 

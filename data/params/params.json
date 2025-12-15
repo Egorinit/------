@@ -1,0 +1,106 @@
+{
+  "params": [
+    {
+      "name": "Regime",
+      "value": "OnlyLong",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "Volume Type",
+      "value": "Percent",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "Slippage",
+      "value": "0,1",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "Start trade time",
+      "value": "0:0:0:0",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "End trade time",
+      "value": "24:0:0:0",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "Volume",
+      "value": "3",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "Save Json Data",
+      "value": "True",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "OrderType",
+      "value": "Limit",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "SMA period",
+      "value": "120",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "EMA period",
+      "value": "200",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "Z Enter Base Long",
+      "value": "-1,5",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "Z Enter Base Short",
+      "value": "2",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "Spread",
+      "value": "0,1",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "FixTakeOn",
+      "value": "True",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "FixTake",
+      "value": "3",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "FixStopOn",
+      "value": "True",
+      "type": "str",
+      "description": ""
+    },
+    {
+      "name": "FixStop",
+      "value": "3",
+      "type": "str",
+      "description": ""
+    }
+  ]
+}
